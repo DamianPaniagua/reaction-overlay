@@ -1,0 +1,29 @@
+name: Release
+on:
+  push: { tags: ["v*"] }
+permissions: { contents: write }
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run smoke
+      - run: npm run dist
+      - name: Try the packaged app
+        shell: pwsh
+        run: |
+          $p = Start-Process "dist/win-unpacked/Reaction Overlay.exe" -PassThru
+          Start-Sleep 12
+          if ($p.HasExited) { throw "The packaged app closed by itself with code $($p.ExitCode)" }
+          Stop-Process -Name "Reaction Overlay" -Force
+      - name: Publish the release
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cd dist && sha256sum Reaction-Overlay-*.exe Reaction-Overlay-*.zip > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" Reaction-Overlay-*.exe Reaction-Overlay-*.zip SHA256SUMS.txt --title "Reaction Overlay ${GITHUB_REF_NAME#v}" --notes-file ../docs/release-notes.md

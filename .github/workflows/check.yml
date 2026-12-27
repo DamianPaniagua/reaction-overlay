@@ -1,0 +1,22 @@
+name: Check
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - name: Start the app and check each part
+        run: npm run smoke
+        env: { SMOKE_OUT: "${{ github.workspace }}/smoke" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: app-picture, path: smoke/*.png, if-no-files-found: ignore }

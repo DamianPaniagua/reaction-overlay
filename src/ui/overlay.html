@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Reaction Overlay (on screen)</title>
+<style>
+  @font-face{font-family:Atkinson;src:url(fonts/atkinson-next.woff2);font-weight:200 800}
+  html,body{margin:0;height:100%;overflow:hidden;background:transparent;font:16px Atkinson,"Segoe UI",sans-serif;color:#f6f0e0;user-select:none}
+  .p{position:absolute;display:none;--c:#ff8d69}
+  #chat{--c:#8bd0ff}
+  .p canvas{display:block;width:100%;height:100%}
+  .p b,.p i{display:none}
+  .edit .p{outline:3px dashed var(--c);outline-offset:4px;cursor:move;background:rgba(13,34,36,.2)}
+  .edit .p b{display:block;position:absolute;left:-4px;top:-38px;background:var(--c);color:#0d2224;font-size:15px;font-weight:700;line-height:1;padding:8px 12px;border-radius:7px;pointer-events:none}
+  .edit .p i{display:block;position:absolute;right:-16px;bottom:-16px;width:24px;height:24px;background:var(--c);border:4px solid #0d2224;border-radius:50%;cursor:nwse-resize}
+  #tip,#toast{position:absolute;left:50%;transform:translateX(-50%);background:rgba(13,34,36,.92);padding:12px 20px;border-radius:10px;white-space:pre;font-weight:600}
+  #tip{top:28px;display:none}.edit #tip{display:block}
+  #tip kbd{font:700 14px Atkinson,sans-serif;background:#21494c;border-radius:5px;padding:3px 8px;margin:0 2px}
+  #toast{bottom:11%;opacity:0;transition:opacity .2s}
+  #toast.on{opacity:1}
+</style>
+<body>
+<div class="p" id="face"><canvas></canvas><b>Reactor</b><i></i></div>
+<div class="p" id="chat"><canvas></canvas><b>Chat</b><i></i></div>
+<div id="tip">Drag to move, scroll to resize. Press <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>E</kbd> when you are done.</div>
+<div id="toast"></div>
+<video id="v" muted playsinline style="position:absolute;width:2px;height:2px;opacity:.01;pointer-events:none"></video>
+<video id="v2" muted playsinline style="position:absolute;width:2px;height:2px;opacity:.01;pointer-events:none"></video>
+<script type="module" src="overlay.js"></script>
+</body></html>

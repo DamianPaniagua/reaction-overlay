@@ -1,0 +1,11 @@
+name: Something is not working
+description: Tell us what went wrong
+labels: [bug]
+body:
+  - type: textarea
+    attributes: { label: What happened?, placeholder: "I pressed Sync now and..." }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Details, description: "In the app, open Settings and press Copy details, then paste here. It leaves out addresses and sign-ins.", render: text }
+  - type: input
+    attributes: { label: Where was the reaction playing?, placeholder: "Patreon in Chrome" }

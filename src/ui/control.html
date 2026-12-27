@@ -1,0 +1,114 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Reaction Overlay</title><link rel="stylesheet" href="control.css">
+<svg hidden aria-hidden="true"><defs>
+  <symbol id="i-gear" viewBox="0 0 20 20"><path d="M10 6.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4Zm0-4.3v2m0 11v2M2.500 10h2m11 0h2M4.700 4.700l1.400 1.400m7.800 7.800 1.400 1.400m0-10.600-1.400 1.400m-7.800 7.800-1.400 1.400"/></symbol>
+  <symbol id="i-keys" viewBox="0 0 20 20"><path d="M3.500 5h13A1.500 1.500 0 0 1 18 6.500v7a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 2 13.500v-7A1.500 1.500 0 0 1 3.500 5ZM5 8h.01M8.300 8h.01M11.600 8h.01M15 8h.01M6.500 12h7"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 20 20"><path d="M16 10a6 6 0 1 1-1.800-4.300M16.500 3v3.500H13"/></symbol>
+  <symbol id="i-play" viewBox="0 0 20 20"><path class="solid" d="M6 3.800v12.400a.8.8 0 0 0 1.200.7l10-6.200a.8.8 0 0 0 0-1.400l-10-6.200a.8.8 0 0 0-1.200.7Z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 20 20"><path class="solid" d="M5 3.500h3.500v13H5zM11.500 3.500H15v13h-3.500z"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 20 20"><path d="M3 8v4h2.800L10 15.500v-11L5.800 8H3Zm10 -.5a3.500 3.500 0 0 1 0 5M15.200 5.200a7 7 0 0 1 0 9.600"/></symbol>
+  <symbol id="i-close" viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></symbol>
+</defs></svg>
+<body>
+<header>
+  <img src="logo.svg" alt="" width="26" height="26"><h1>Reaction Overlay</h1>
+  <div id="srcchip" hidden><span id="srcname"></span><button id="change">Change</button></div>
+  <nav><button class="icon" id="openkeys" aria-label="Shortcuts" title="Shortcuts"><svg><use href="#i-keys"/></svg></button><button class="icon" id="openset" aria-label="Settings" title="Settings"><svg><use href="#i-gear"/></svg></button></nav>
+</header>
+
+<section id="welcome">
+  <div class="in">
+    <h2>Where is the reaction playing?</h2>
+    <p class="lead">Pick the window it is in. This app lifts the reactor and the chat out of it and floats them over Plex.</p>
+    <div class="rowhead"><h3>Open windows</h3><button id="refresh"><svg><use href="#i-refresh"/></svg>Refresh</button></div>
+    <div id="wins" role="list"></div>
+    <form id="linkform"><h3><label for="url">Or open a link in this app</label></h3>
+      <div class="field"><input id="url" type="text" spellcheck="false" placeholder="Paste a Patreon link"><button class="main">Open link</button></div>
+      <p class="fine">You sign in to the site in its own window. Opening it here also gives you play, pause and volume shortcuts.</p></form>
+    <button id="cancel" hidden>Keep the current one</button>
+  </div>
+</section>
+
+<main id="work" hidden>
+  <div id="viewbar">
+    <div class="seg" role="tablist" aria-label="View"><button role="tab" id="v-cut" aria-selected="true">Pick the pieces</button><button role="tab" id="v-screen" aria-selected="false">Arrange on your screen</button></div>
+    <p id="hint"></p>
+    <button id="fill" hidden></button><button id="show" hidden>Show the player</button>
+  </div>
+  <div id="view">
+    <div id="stage"><canvas id="pic" width="960" height="540"></canvas>
+      <p id="empty">Waiting for a picture</p>
+      <div class="box" data-id="face" tabindex="0" aria-label="Reactor box"><b>Reactor</b><i></i></div>
+      <div class="box" data-id="film" tabindex="0" aria-label="Movie box"><b>Movie</b><i></i></div>
+      <div class="box" data-id="chat" tabindex="0" aria-label="Chat box"><b>Chat</b><i></i></div>
+    </div>
+    <div id="screen" hidden><span id="screenname">Plex plays here</span>
+      <div class="piece" data-id="face" tabindex="0" aria-label="Reactor on your screen"><canvas></canvas><b>Reactor</b><i></i></div>
+      <div class="piece" data-id="chat" tabindex="0" aria-label="Chat on your screen"><canvas></canvas><b>Chat</b><i></i></div>
+    </div>
+  </div>
+  <div id="transport" hidden aria-label="Reaction playback">
+    <button data-s="-5">Back 5s</button><button id="pp" class="icon round" aria-label="Play"><svg><use href="#i-play"/></svg></button><button data-s="5">Ahead 5s</button>
+    <span id="time"></span>
+    <label class="vol" title="Reaction volume"><svg><use href="#i-sound"/></svg><input id="vol" type="range" min="0" max="1" step=".01" value="1" aria-label="Reaction volume"></label>
+  </div>
+</main>
+
+<aside hidden>
+  <section id="sync" data-phase="off">
+    <h2>Sync with Plex</h2>
+    <canvas id="strip" aria-hidden="true"></canvas>
+    <p id="smsg" role="status"></p>
+    <p id="ssub"></p>
+    <button id="snow" class="main wide">Sync now</button>
+    <label class="switch"><span>Keep in sync by itself</span><input type="checkbox" id="sauto"></label>
+  </section>
+  <section id="look">
+    <div class="seg pieces" role="tablist" aria-label="Piece"><button role="tab" data-p="face" aria-selected="true">Reactor</button><button role="tab" data-p="chat">Chat</button><button role="tab" data-p="film">Movie</button></div>
+    <div data-for="face">
+      <label class="switch"><span>Show the reactor</span><input type="checkbox" id="fon"></label>
+      <label class="switch"><span>Cut out the background</span><input type="checkbox" id="fcut"></label>
+      <label class="slide"><span>Opacity</span><input type="range" id="fop" min=".2" max="1" step=".01"></label>
+      <p class="fine" id="eng"></p>
+    </div>
+    <div data-for="chat" hidden>
+      <label class="switch"><span>Show the chat</span><input type="checkbox" id="con"></label>
+      <label class="switch"><span>See-through background</span><input type="checkbox" id="ccut"></label>
+      <label class="slide"><span>Shade behind the text</span><input type="range" id="cback" min="0" max="1" step=".01"></label>
+      <label class="slide"><span>Opacity</span><input type="range" id="cop" min=".2" max="1" step=".01"></label>
+    </div>
+    <div data-for="film" hidden>
+      <p class="fine">Put this box around the movie the reactor is watching. The app uses it to tell which moment they are on. It never shows on your screen.</p>
+      <figure><canvas id="mhis" width="64" height="36"></canvas><figcaption>What the app sees</figcaption></figure>
+    </div>
+  </section>
+  <section id="live">
+    <label class="switch"><span>Overlay on your screen</span><input type="checkbox" id="vis"></label>
+    <button id="edit" class="wide">Move things on the real screen</button>
+  </section>
+</aside>
+
+<dialog id="keys"><div class="dh"><h2>Shortcuts</h2><button class="icon x" aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <p class="fine">These work while Plex is full screen.</p>
+  <dl>
+    <div data-k="Control+Alt+S"><dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>S</kbd></dt><dd>Sync now</dd></div>
+    <div data-k="Control+Alt+E"><dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>E</kbd></dt><dd>Move and resize on the real screen</dd></div>
+    <div data-k="Control+Alt+H"><dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>H</kbd></dt><dd>Hide or show the overlay</dd></div>
+    <div data-k="Control+Alt+P"><dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>P</kbd></dt><dd>Play or pause the reaction</dd></div>
+    <div data-k="Control+Alt+Left Control+Alt+Right"><dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>←</kbd><kbd>→</kbd></dt><dd>Fine-tune the sync by a quarter second</dd></div>
+    <div data-k="Control+Alt+Shift+Left Control+Alt+Shift+Right"><dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>←</kbd><kbd>→</kbd></dt><dd>Move the reaction by 5 seconds</dd></div>
+    <div data-k="Control+Alt+Up Control+Alt+Down"><dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>↑</kbd><kbd>↓</kbd></dt><dd>Reaction volume</dd></div>
+  </dl>
+  <p class="fine">Play, volume and 5-second jumps need the reaction opened as a link in this app.</p></dialog>
+
+<dialog id="settings"><div class="dh"><h2>Settings</h2><button class="icon x" aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+  <section><h3>Plex connection</h3><p id="sctl"></p><button id="sprec"></button>
+    <label class="line" id="wrow"><span>Plex window</span><select id="swin"><option value="">Find it for me</option></select></label>
+    <label class="line"><span>Check the sync every</span><select id="severy"><option value="30">30 seconds</option><option value="60">minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option></select></label>
+    <div class="line" id="trimrow"><span>Fine-tuning</span><output id="trim"></output><button id="trim0">Clear</button></div></section>
+  <section><h3>Screen</h3><label class="line"><span>Plex plays on</span><select id="disp"></select></label>
+    <div class="line"><span>Start over</span><button id="rcrop">Reset the boxes</button><button id="rplace">Reset the layout</button></div></section>
+  <section><h3>Help</h3><p>If something does not work, copy the details and add them to your report. They leave out addresses and sign-ins.</p>
+    <div class="line"><button id="scopy">Copy details</button><button id="repo">Open the project page</button><span id="ver"></span></div></section></dialog>
+<div id="note" role="status"></div>
+<script type="module" src="control.js"></script>
+</body></html>

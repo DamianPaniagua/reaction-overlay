@@ -1,0 +1,68 @@
+{
+  "name": "reaction-overlay",
+  "productName": "Reaction Overlay",
+  "version": "1.0.0",
+  "description": "Watch Patreon reactions over your own Plex, in full quality and in sync.",
+  "homepage": "https://github.com/DamianPaniagua/reaction-overlay",
+  "license": "GPL-3.0-only",
+  "private": true,
+  "main": "src/main.js",
+  "scripts": {
+    "postinstall": "node scripts/vendor.js",
+    "start": "electron .",
+    "test": "node --test \"test/*.test.mjs\"",
+    "smoke": "electron test/smoke/main.js",
+    "dist": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "onnxruntime-web": "1.31.1"
+  },
+  "build": {
+    "appId": "app.reactionoverlay",
+    "files": [
+      "src/**/*",
+      "package.json",
+      "LICENSE",
+      "THIRD_PARTY.md"
+    ],
+    "asarUnpack": [
+      "src/plex-session.ps1"
+    ],
+    "directories": {
+      "buildResources": "assets",
+      "output": "dist"
+    },
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Reaction-Overlay-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Reaction-Overlay-Setup-${version}.${ext}",
+      "createDesktopShortcut": true,
+      "runAfterFinish": true
+    }
+  },
+  "author": "Damian Paniagua",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/DamianPaniagua/reaction-overlay.git"
+  }
+}
