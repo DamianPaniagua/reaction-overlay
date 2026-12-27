@@ -7,7 +7,7 @@ permissions: { contents: read }
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,6 +17,26 @@ jobs:
       - name: Start the app and check each part
         run: npm run smoke
         env: { SMOKE_OUT: "${{ github.workspace }}/smoke" }
+      - run: npm run dist
+      - name: Try the packaged app
+        shell: pwsh
+        run: |
+          $p = Start-Process "dist/win-unpacked/Reaction Overlay.exe" -PassThru
+          Start-Sleep 12
+          if ($p.HasExited) { throw "The packaged app closed by itself with code $($p.ExitCode)" }
+          Stop-Process -Name "Reaction Overlay" -Force
+      - name: Install it like a visitor would, then remove it
+        shell: pwsh
+        run: |
+          $setup = Get-Item dist/Reaction-Overlay-Setup-*.exe
+          Start-Process $setup -ArgumentList "/S" -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter "Reaction Overlay.exe" | Select-Object -First 1
+          if (-not $exe) { throw "The installer did not install the app" }
+          $p = Start-Process $exe.FullName -PassThru; Start-Sleep 12
+          if ($p.HasExited) { throw "The installed app closed by itself with code $($p.ExitCode)" }
+          Write-Host "ok    installed app runs  $($setup.Name) $([math]::Round($setup.Length / 1MB)) MB"
+          Stop-Process -Name "Reaction Overlay" -Force; Start-Sleep 2
+          Start-Process (Get-ChildItem $exe.Directory -Filter "Uninstall*.exe").FullName -ArgumentList "/S" -Wait
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: app-picture, path: smoke/*.png, if-no-files-found: ignore }

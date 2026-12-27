@@ -1,6 +1,6 @@
 name: Release
 on:
-  push: { tags: ["v*"] }
+  workflow_dispatch:
 permissions: { contents: write }
 jobs:
   build:
@@ -25,5 +25,6 @@ jobs:
         shell: bash
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
+          version=$(node -p "require('./package.json').version")
           cd dist && sha256sum Reaction-Overlay-*.exe Reaction-Overlay-*.zip > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" Reaction-Overlay-*.exe Reaction-Overlay-*.zip SHA256SUMS.txt --title "Reaction Overlay ${GITHUB_REF_NAME#v}" --notes-file ../docs/release-notes.md
+          gh release create "v$version" Reaction-Overlay-*.exe Reaction-Overlay-*.zip SHA256SUMS.txt --target "$GITHUB_SHA" --title "Reaction Overlay $version" --notes-file ../docs/release-notes.md
