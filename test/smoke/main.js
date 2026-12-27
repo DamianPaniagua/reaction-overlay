@@ -28,8 +28,21 @@ app.whenReady().then(async () => {
   fake.close();
   if (win) await check('Windows media controls answer', () => new Promise((ok, no) => { const p = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, '../../src/plex-session.ps1')], { stdio: ['pipe', 'pipe', 'inherit'] }); let b = ''; const t = setTimeout(() => { p.kill(); no(new Error('no answer')); }, 30000); p.stdout.on('data', d => { b += d; const l = b.split('\n')[0].trim(); if (!b.includes('\n')) return; clearTimeout(t); p.stdin.end(); const m = JSON.parse(l); m.error ? no(new Error(m.error)) : ok(l); }); }));
 
-  const page = path.join(dir, 'page.html'); fs.writeFileSync(page, '<title>x</title>');
-  await check('captures a reaction opened as a link', async () => { const http = require('http').createServer((q, s) => { if (q.url === '/v') { s.writeHead(200, { 'content-type': 'video/mp4' }); return fs.createReadStream(clip).pipe(s); } s.setHeader('content-type', 'text/html'); s.end('<body style="margin:0"><video src="/v" muted autoplay loop style="width:100vw"></video>'); }).listen(0); await until(() => http.address(), 5); R.openPlayer(`http://localhost:${http.address().port}/`); const v = await until(() => g().overlay.webContents.executeJavaScript('window.stats.frames > 5'), 30); await sleep(2500); await shot(g().control, 'app.png'); await R.toggle(); return v && g().play.paused === true; });
+  const http = require('http').createServer((q, s) => {
+    if (q.url !== '/v') { s.setHeader('content-type', 'text/html'); return s.end('<title>Smoke reaction</title><body style="margin:0"><video src="/v" muted autoplay loop style="width:100vw"></video>'); }
+    const size = fs.statSync(clip).size, m = /bytes=(\d+)-(\d*)/.exec(q.headers.range || ''), a = m ? +m[1] : 0, b = m && m[2] ? +m[2] : size - 1;
+    s.writeHead(m ? 206 : 200, { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'content-length': b - a + 1, ...(m ? { 'content-range': `bytes ${a}-${b}/${size}` } : {}) }); fs.createReadStream(clip, { start: a, end: b }).on('error', () => {}).pipe(s);
+  }).listen(0); await until(() => http.address(), 5);
+  const seen = () => g().overlay.webContents.executeJavaScript(`(() => { const v = document.querySelector('#v'), t = v.srcObject && v.srcObject.getVideoTracks()[0]; return JSON.stringify({ frames: stats.frames, cut: stats.cut, ms: Math.round(stats.ms), state: v.readyState, paused: v.paused, size: v.videoWidth + 'x' + v.videoHeight, time: v.currentTime, track: t && [t.readyState, t.muted, t.getSettings().width, t.getSettings().frameRate], page: document.visibilityState }); })()`);
+  const frames = async () => JSON.parse(await seen()).frames;
+  async function pictures(from) { const ok = await until(async () => await frames() > from + 5, 30); if (!ok) throw new Error(await seen() + ' overlay visible: ' + g().overlay.isVisible()); return seen(); }
+  await check('captures a reaction opened as a link', async () => { const n = await frames(); R.openPlayer(`http://localhost:${http.address().port}/`); return pictures(n); });
+  await check('plays and pauses that reaction', async () => { await until(() => g().play && g().play.t > 0, 20); const a = g().play; await R.toggle(); const b = g().play; if (!a || !b || a.paused === b.paused) throw new Error(JSON.stringify([a, b])); await R.toggle(); return true; });
+  await sleep(2000); await shot(g().control, 'app.png');
+  if (win) await check('captures a separate window', async () => {
+    const p = spawn('powershell.exe', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Text = 'Smoke window'; $f.Width = 640; $f.Height = 400; $f.TopMost = $true; $t = New-Object Windows.Forms.Timer; $t.Interval = 60; $script:i = 0; $t.Add_Tick({ $script:i += 9; $f.BackColor = [Drawing.Color]::FromArgb(($script:i % 255), 90, 160) }); $t.Start(); [void]$f.ShowDialog()`]);
+    try { const w = await until(async () => (await ui(`ro.call('windows')`)).find(x => x.name === 'Smoke window'), 30); if (!w) throw new Error('window not listed'); const n = await frames(); await ui(`ro.call('useWindow', ${JSON.stringify(w)})`); return await pictures(n); } finally { p.kill(); }
+  });
   await check('no errors on any page', () => { const p = problems.filter(x => !/favicon|DevTools|ERR_ABORTED/.test(x)); if (p.length) throw new Error(p.join(' | ')); return true; });
   console.log(failed ? `${failed} failed` : 'All good'); app.exit(failed ? 1 : 0);
 }).catch(e => { console.log('FAIL ', e); app.exit(1); });
