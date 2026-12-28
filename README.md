@@ -1,17 +1,18 @@
 <p align="center"><img src="assets/icon.png" width="112" alt=""></p>
 <h1 align="center">Reaction Overlay</h1>
 <p align="center">Watch Patreon reactions over your own Plex, in full quality and in sync.<br>Free and open source, for Windows.</p>
-<p align="center"><b>The installer is not out yet.</b> Until it is, you can <a href="#build-it-yourself">run it from the source</a>.</p>
+<p align="center"><a href="https://github.com/DamianPaniagua/reaction-overlay/releases/latest"><b>Download for Windows</b></a></p>
 
 ![A film playing full screen with a reactor cut out in the corner and a see-through chat at the top right](docs/overlay.jpg)
-<sub>A staged picture with a drawn reactor and the open film Big Buck Bunny.</sub>
+<sub>The app's real overlay with a drawn reactor, placed over a frame of the open film Big Buck Bunny.</sub>
 
 Full-length reactions show the movie in a small, blurry corner. Reaction Overlay turns that around. Your own copy plays full screen in Plex, and the reactor and their chat float on top of it.
 
 - **Just the person.** The reactor is cut out of their room, live. Hats, headphones and hands included.
 - **A chat you can see through.** The dark panel disappears and the messages stay readable.
 - **Sync in one press.** The app looks at the scene in the reaction, finds the same scene in the video Plex is playing, and jumps Plex there. Then it checks again.
-- **It keeps up.** When the reactor pauses to talk, Plex waits. When they carry on, so does Plex.
+- **It keeps up.** Turn on **Keep in sync by itself** and Plex waits when the reactor pauses to talk, then carries on with them.
+- **A setup for each streamer.** Every stream looks different, so the boxes and layout are saved under a name you pick.
 - **Live streams and past videos** both work.
 
 ## What you need
@@ -25,21 +26,23 @@ A graphics card is optional. It makes the cutout smoother.
 
 ## Get started
 
-1. Start the app. There is no installer to download yet, so for now follow [Build it yourself](#build-it-yourself).
-2. Play the reaction in your browser and pick that window in the app.
-3. Drag the three boxes onto the reactor, the chat and the movie.
-4. Press **Connect Plex**, then close Plex completely and open it again. You only do this once.
+1. [Download the installer](https://github.com/DamianPaniagua/reaction-overlay/releases/latest) (`Reaction-Overlay-Setup`) and run it. The app is new and not signed, so Windows may warn you. Choose **More info**, then **Run anyway**.
+2. Press **Connect Plex**, then close Plex completely and open it again. You only do this once.
+3. Play the reaction in your browser and pick that window in the app.
+4. Drag the three boxes onto the reactor, the chat and the movie.
 5. Start the same episode in Plex and press **Sync now**.
 
-![The app with boxes around the reactor, the chat and the movie, and a sync panel showing two film strips lined up](docs/pieces.png)
+![The app with the reaction on the left, your screen on the right, and panels for sources, settings, audio, sync and controls below](docs/app.png)
 
-Arrange everything on a small copy of your screen, or press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>E</kbd> and move things on the real one.
+Arrange everything on the small copy of your screen, or press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>E</kbd> and move things on the real one.
 
-![A small copy of the screen with the reactor and the chat placed on it](docs/arrange.png)
+![Controls at the top of the real screen, with frames around the reactor and the chat](docs/arrange.jpg)
+
+Right-click the reactor or the chat for sizes, corners and mirroring. The icon by the clock has the same quick controls while the app is out of the way.
 
 ## Shortcuts
 
-These work while Plex is full screen.
+These work while Plex or a game is full screen. Change any of them in **Settings**, **Shortcuts**.
 
 | Keys | What it does |
 | --- | --- |
@@ -56,7 +59,7 @@ These work while Plex is full screen.
 
 - Get Plex within a few minutes of the reaction. The app searches up to 8 minutes either side.
 - Keep the browser window visible, on a second monitor for example. Browsers stop drawing windows that are fully covered.
-- You will hear the movie from both sides, so turn the reaction down a little.
+- You will hear the movie from both sides, so turn the reaction down a little. Plex has its own volume slider in the app.
 - The chat is lifted from the video. If the reactor covers it on their stream, it is covered for you too.
 - For the closest sync, set Plex to play at Original quality.
 
@@ -81,14 +84,14 @@ Plex for Windows plays video with [mpv](https://mpv.io), which has a control cha
 
 ## Privacy
 
-Everything happens on your PC. The app does not record, save or upload the reaction, the movie or your account details, and there is no tracking. It goes online for the pages you open, your own Plex server, and one download of FFmpeg the first time you sync.
+Everything happens on your PC. The app does not record, save or upload the reaction, the movie or your account details, and there is no tracking. It goes online for the pages you open, your own Plex server, one download of FFmpeg the first time you sync, and GitHub if you press **Check for a new version**.
 
 It does not unlock anything either. You need your own access to the reaction and your own copy of the movie, so please keep supporting the creators you watch.
 
 ## What is next
 
 - Movies on streaming sites, as far as those sites allow it
-- More screen layouts to pick from
+- Sound level bars in the app
 
 Ideas and bug reports are welcome in [issues](https://github.com/DamianPaniagua/reaction-overlay/issues).
 
@@ -109,6 +112,6 @@ npm start
 
 The cutout uses [Robust Video Matting](https://github.com/PeterL1n/RobustVideoMatting) and [ONNX Runtime](https://github.com/microsoft/onnxruntime). The video reader is [FFmpeg](https://ffmpeg.org). See [THIRD_PARTY.md](THIRD_PARTY.md) for all licenses.
 
-In the pictures, the film is [Big Buck Bunny](https://peach.blender.org), © Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The reactor and the chat are made up. Juno is a drawing, so her cutout was made by hand.
+In the pictures, the film is [Big Buck Bunny](https://peach.blender.org), © Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The reactor and the chat are made up. Juno is a drawing, so the cutout was made by hand.
 
 Released under the [GPL-3.0](LICENSE). Not connected with or endorsed by Plex or Patreon.

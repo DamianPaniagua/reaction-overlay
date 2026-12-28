@@ -1,3 +1,4 @@
+import { pieceMenu, closeMenu } from './menu.js';
 const $ = s => document.querySelector(s);
 const v = $('#v');
 let st = null, preview = false, stream = null, wantStream = false;
@@ -44,6 +45,7 @@ class Panel {
     this.w = p.w * innerWidth; this.h = this.w * (c.h * vh) / (c.w * vw);
     Object.assign(this.el.style, { left: p.x * innerWidth + 'px', top: p.y * innerHeight + 'px', width: this.w + 'px', height: this.h + 'px',
       display: st.cfg.look[this.id].on && stream ? 'block' : 'none' });
+    this.el.classList.toggle('flip', !!st.cfg.look[this.id].flip); this.el.querySelector('.fr').classList.toggle('in', p.y * innerHeight < 34);
     const W = Math.max(2, Math.round(this.w * devicePixelRatio)), H = Math.max(2, Math.round(this.h * devicePixelRatio));
     if (this.cv.width !== W || this.cv.height !== H) { this.cv.width = W; this.cv.height = H; this.ok = false; }
   }
@@ -149,7 +151,9 @@ function startSync() {
 let plexNow = null, filmNow = null, lastMini = 0;
 function syncCfg() { if (!sync || !st) return; const c = { box: JSON.stringify(st.cfg.crop.film), auto: st.cfg.sync.auto, every: st.cfg.sync.every, trim: st.cfg.sync.trim, source: stream && st.source ? st.source.kind : null }, j = JSON.stringify(c); if (j !== syncCfg.sent) { syncCfg.sent = j; sync.postMessage({ cfg: c }); } }
 function grabFilm() { const t = secs(); if (!sync || t - lastR < .025) return; lastR = t; const r = grabR(v, st.cfg.crop.film); if (preview && t - lastMini > .4) { lastMini = t; ro.call('pair', { his: r.slice() }); } sync.postMessage({ r, t }, [r.buffer]); }
-function onPlexFrame() { v2.requestVideoFrameCallback(onPlexFrame); const t = secs(); if (!sync || !plexStream || !v2.videoWidth || t - lastP < .02) return; lastP = t; const p = grabP(v2, { x: 0, y: 0, w: 1, h: 1 }); sync.postMessage({ p, t }, [p.buffer]); }
+const pc = new OffscreenCanvas(640, 360), px = pc.getContext('2d'); let lastShow = 0;
+async function showPlex(t) { if (!preview || !wantPieces || t - lastShow < .2) return; lastShow = t; const h = Math.round(640 * v2.videoHeight / v2.videoWidth) || 360; if (pc.height !== h) pc.height = h; px.drawImage(v2, 0, 0, 640, h); ro.call('plexThumb', await (await pc.convertToBlob({ type: 'image/jpeg', quality: .7 })).arrayBuffer()); }
+function onPlexFrame() { v2.requestVideoFrameCallback(onPlexFrame); const t = secs(); if (plexStream && v2.videoWidth) showPlex(t); if (!sync || !plexStream || !v2.videoWidth || t - lastP < .02) return; lastP = t; const p = grabP(v2, { x: 0, y: 0, w: 1, h: 1 }); sync.postMessage({ p, t }, [p.buffer]); }
 v2.requestVideoFrameCallback(onPlexFrame);
 window.startPlex = async () => {
   if (plexStream) { plexStream.getTracks().forEach(t => { t.onended = null; t.stop(); }); plexStream = null; }
@@ -161,41 +165,56 @@ window.startPlex = async () => {
 };
 ro.on('plexState', p => { plexNow = p; if (sync) sync.postMessage({ plexState: p }); });
 ro.on('filmState', f => { filmNow = f; if (sync) sync.postMessage({ filmState: f }); });
-ro.on('play', p => { if (st) st.play = p; if (sync) sync.postMessage({ play: p }); });
+ro.on('play', p => { if (st) { st.play = p; drawBar(); } if (sync) sync.postMessage({ play: p }); });
 ro.on('sync', m => { if (m.now) { startSync(); syncCfg(); } if (sync) sync.postMessage(m); });
 
 /* ---------- moving things around ---------- */
-let drag = null, hover = false;
+let drag = null, hover = false, picked = 'face';
 const setHover = h => { if (h !== hover) { hover = h; ro.call('hover', h); } };
-const over = (x, y) => panels.slice().reverse().find(p => { const r = p.el.getBoundingClientRect(); return r.width && x >= r.left - 8 && x <= r.right + 8 && y >= r.top - 8 && y <= r.bottom + 8; });
+const near = (el, x, y, m) => { const r = el.getBoundingClientRect(); return r.width && x >= r.left - m && x <= r.right + m && y >= r.top - m && y <= r.bottom + m; };
+const over = (x, y) => [...panels].sort((a, b) => (a.id === picked) - (b.id === picked)).reverse().find(p => near(p.el, x, y, 12));
+const onControls = (x, y) => near($('#bar'), x, y, 0) || (document.querySelector('.menu') && near(document.querySelector('.menu'), x, y, 400));
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const tall = (id, w) => (w / st.cfg.place[id].w) * panels.find(q => q.id === id).h / innerHeight;
+function pick(id) { picked = id; panels.forEach(p => p.el.classList.toggle('sel', p.id === id)); }
 function setPlace(id, p) {
-  const el = panels.find(q => q.id === id); const hFrac = w => (w / st.cfg.place[id].w) * el.h / innerHeight;
-  p.w = clamp(p.w, .05, .95); const h = hFrac(p.w);
+  p.w = clamp(p.w, .05, .95); const h = tall(id, p.w);
   p.x = clamp(p.x, .04 - p.w, .96); p.y = clamp(p.y, .04 - h, .96);
-  st.cfg.place[id] = p; el.layout(); redraw(); clearTimeout(setPlace.t); setPlace.t = setTimeout(() => ro.call('set', { place: { [id]: p } }), 80);
+  st.cfg.place[id] = p; panels.find(q => q.id === id).layout(); redraw(); clearTimeout(setPlace.t); setPlace.t = setTimeout(() => ro.call('set', { place: { [id]: p } }), 80);
 }
 addEventListener('mousemove', e => {
   if (!st || !st.editing) return;
   if (drag) {
-    const dx = (e.clientX - drag.x) / innerWidth, dy = (e.clientY - drag.y) / innerHeight, p = { ...drag.p };
-    if (drag.size) p.w += dx; else { p.x += dx; p.y += dy; }
+    const dx = (e.clientX - drag.x) / innerWidth, dy = (e.clientY - drag.y) / innerHeight, p = { ...drag.p }, c = drag.c;
+    if (!c) { p.x += dx; p.y += dy; } else { const w = clamp(p.w + (c[1] === 'w' ? -dx : dx), .05, .95), h0 = drag.h, h = h0 * w / drag.p.w; if (c[1] === 'w') p.x += p.w - w; if (c[0] === 'n') p.y += h0 - h; p.w = w; }
     setPlace(drag.id, p);
-  } else setHover(!!over(e.clientX, e.clientY));
+  } else setHover(!!(over(e.clientX, e.clientY) || onControls(e.clientX, e.clientY)));
 });
-addEventListener('mousedown', e => { if (!st || !st.editing) return; const p = over(e.clientX, e.clientY); if (p) drag = { id: p.id, size: e.target.tagName === 'I', x: e.clientX, y: e.clientY, p: { ...st.cfg.place[p.id] } }; });
+addEventListener('mousedown', e => { if (!st || !st.editing || e.button || onControls(e.clientX, e.clientY)) return; const p = over(e.clientX, e.clientY); if (p) { pick(p.id); drag = { id: p.id, c: e.target.dataset.c, x: e.clientX, y: e.clientY, p: { ...st.cfg.place[p.id] }, h: tall(p.id, st.cfg.place[p.id].w) }; } });
 addEventListener('mouseup', () => { drag = null; });
+addEventListener('contextmenu', e => { e.preventDefault(); if (!st || !st.editing || near($('#bar'), e.clientX, e.clientY, 0)) return; const p = over(e.clientX, e.clientY); if (p) { pick(p.id); pieceMenu(e.clientX, e.clientY, p.id, st, { tall, place: setPlace, look: (id, l) => ro.call('set', { look: { [id]: l } }) }); } });
 addEventListener('wheel', e => { if (!st || !st.editing) return; const p = over(e.clientX, e.clientY); if (p) { const q = { ...st.cfg.place[p.id] }; q.w *= e.deltaY < 0 ? 1.04 : 1 / 1.04; setPlace(p.id, q); } });
+
+/* ---------- the bar at the top while moving things ---------- */
+$('#bsync').onclick = () => ro.call('syncNow'); $('#bopen').onclick = () => { ro.call('edit', false); ro.call('openApp'); }; $('#bdone').onclick = () => ro.call('edit', false);
+document.querySelectorAll('[data-on]').forEach(b => { b.onclick = () => ro.call('set', { look: { [b.dataset.on]: { on: !st.cfg.look[b.dataset.on].on } } }); });
+const bv = $('#bvol input'); let bvT; bv.oninput = () => { bv.style.setProperty('--f', bv.value * 100 + '%'); clearTimeout(bvT); bvT = setTimeout(() => ro.call('drive', { cmd: 'vol', arg: +bv.value }), 60); };
+function drawBar() {
+  const y = st.sync, m = y.msg, own = !!(st.source && st.source.kind === 'player' && st.play); document.documentElement.dataset.theme = st.cfg.theme;
+  $('#msg').textContent = !y.kind ? 'Plex is not connected' : m.text ? m.text.split('. ')[0] : 'Not synced yet'; $('#msg').className = 'badge ' + ({ ok: /^About/.test(m.text) ? 'info' : 'ok', stuck: 'warn', find: 'info', move: 'info', wait: 'info' }[y.kind ? m.phase : ''] || '');
+  document.querySelectorAll('[data-on]').forEach(b => b.setAttribute('aria-pressed', st.cfg.look[b.dataset.on].on)); $('#bvol').hidden = $('#bvolhr').hidden = !own;
+  if (own && document.activeElement !== bv) { bv.value = st.play.vol; bv.style.setProperty('--f', bv.value * 100 + '%'); }
+}
 addEventListener('resize', () => st && panels.forEach(p => p.layout()));
 
 /* ---------- messages ---------- */
 ro.on('state', s => {
   if (drag) s.cfg.place = st.cfg.place;
-  st = s; document.body.classList.toggle('edit', s.editing); if (!s.editing) { drag = null; hover = false; }
+  st = s; document.body.classList.toggle('edit', s.editing); if (!s.editing) { drag = null; hover = false; closeMenu(); } drawBar();
   panels.forEach(p => p.layout()); redraw(); syncCfg();
 });
 let wantPieces = false; ro.on('want', w => { wantPieces = !!w.pieces; redraw(); });
 ro.on('stop', stop);
 ro.on('preview', p => { preview = p; });
-let tt; ro.on('toast', t => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 1400); });
-ro.call('state').then(s => { st = s; panels.forEach(p => p.layout()); });
+let tt; ro.on('toast', t => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), Math.max(1400, t.length * 55)); });
+ro.call('state').then(s => { st = s; panels.forEach(p => p.layout()); drawBar(); }); pick('face');

@@ -6,5 +6,5 @@
 | [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) | Running the cutout | MIT |
 | [Electron](https://github.com/electron/electron) | The app itself | MIT |
 | [FFmpeg](https://ffmpeg.org), [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static) build, downloaded on the first sync | Reading the video Plex is playing | GPL |
-| [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/) | The typeface | OFL-1.1, see `src/ui/fonts/OFL.txt` |
+| [Inter](https://github.com/rsms/inter) | The typeface | OFL-1.1, see `src/ui/fonts/OFL.txt` |
 | [Big Buck Bunny](https://peach.blender.org), © Blender Foundation | Pictures in the README only | CC BY 3.0 |
