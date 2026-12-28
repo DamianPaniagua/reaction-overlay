@@ -32,10 +32,28 @@
     "appId": "app.reactionoverlay",
     "files": [
       "src/**/*",
-      "package.json",
-      "LICENSE",
-      "THIRD_PARTY.md"
+      "package.json"
     ],
+    "extraFiles": [
+      {
+        "from": "LICENSE",
+        "to": "LICENSE.txt"
+      },
+      {
+        "from": "THIRD_PARTY.md",
+        "to": "THIRD_PARTY.txt"
+      },
+      "licenses"
+    ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableCookieEncryption": true,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false
+    },
     "asarUnpack": [
       "src/plex-session.ps1"
     ],

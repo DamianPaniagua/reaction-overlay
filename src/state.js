@@ -18,6 +18,7 @@ const state = {
   syncMsg: { phase: 'off', text: '' },
   syncStats: null,
   plexSeen: false,
+  newVersion: null, // a version that is newer than this one
 };
 
 const alive = w => Boolean(w && !w.isDestroyed());

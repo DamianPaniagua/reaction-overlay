@@ -1,6 +1,14 @@
 'use strict';
 // Starts the app and connects its parts. Each part is a file of its own next to this one.
 const { app, screen, protocol, powerMonitor, globalShortcut, Menu } = require('electron');
+const plexConf = require('./plex-conf');
+
+// The uninstaller starts the app this way. Nothing else may run then.
+if (process.argv.includes('--clean-up')) {
+  plexConf.cleanUp();
+  process.exit(0);
+}
+
 const fs = require('fs');
 const path = require('path');
 const { state, events, alive, send, toast, note, push } = require('./state');
@@ -12,6 +20,7 @@ const player = require('./player');
 const sync = require('./plex-sync');
 const { makeTray, drawTray } = require('./tray');
 const { listen, publicState } = require('./messages');
+const { watchUpdates } = require('./updates');
 
 const UI = path.join(__dirname, 'ui');
 const TYPES = {
@@ -143,6 +152,7 @@ app.whenReady().then(() => {
     );
   shortcuts.register();
   makeTray(windows.ICON, windows.openApp);
+  watchUpdates(settings);
   push();
 
   for (const e of ['display-added', 'display-removed', 'display-metrics-changed'])

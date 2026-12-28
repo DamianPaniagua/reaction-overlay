@@ -21,6 +21,7 @@ const DEFAULTS = {
     chat: { on: true, cut: true, opacity: 0.95, backdrop: 0.35 },
   },
   theme: 'dark',
+  updates: true, // look for new versions by itself
   // The setup in use. Its boxes, layout and look are always the live crop, place and look above.
   setup: 'My setup',
   // Keeping Plex and the reactor's movie together. win: the Plex window to watch, '' finds it by name.

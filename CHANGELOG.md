@@ -1,15 +1,21 @@
-Quicker syncing, less work for your PC, and fixes.
+# Changelog
 
-**Which file?** Get `Reaction-Overlay-Setup`. The `.zip` is the same app without an installer. Your setups and settings stay.
+## 1.1.0
 
-Windows may warn you because the app is new and not signed. Choose **More info**, then **Run anyway**.
+Quicker syncing, less work for your PC, and fixes. Your setups and settings stay.
+
+**New**
+
+- The app tells you when a new version is out. You can turn that off in **Settings**, **Help**
+- The window opens where you left it
+- Uninstalling takes the app's line out of Plex's settings, and asks if your setups should go too
 
 **Better**
 
 - Looking for a scene again no longer reads the same part of your video again
 - Nothing is cut out while the overlay is hidden, and the app slows its own previews down while Plex is in front
 - Plex is captured far less once the app can read the file itself
-- The window opens where you left it
+- Website sign-ins in the built-in player are stored encrypted
 
 **Fixed**
 
@@ -20,4 +26,6 @@ Windows may warn you because the app is new and not signed. Choose **More info**
 - Switching to another reaction during a search no longer uses the old result
 - A damaged settings file is kept as a copy, and settings are saved more safely
 
-New here? The [README](https://github.com/DamianPaniagua/reaction-overlay#get-started) walks you through the first time.
+## 1.0.0
+
+The first release.

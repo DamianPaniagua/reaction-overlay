@@ -32,6 +32,7 @@ const publicState = () => ({
   editing: state.editing,
   hidden: state.hidden,
   engine: state.engine,
+  newVersion: settings.cfg.updates ? state.newVersion : null,
   sync: sync.summary(),
   displays: displays(),
 });

@@ -1,19 +1,20 @@
 name: Release
 on:
   workflow_dispatch:
-permissions: { contents: write }
+permissions: { contents: read }
 jobs:
-  build:
+  check:
+    uses: ./.github/workflows/check.yml
+  release:
+    needs: check
     runs-on: windows-latest
     timeout-minutes: 30
+    permissions: { contents: write, id-token: write, attestations: write }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npm run lint
-      - run: npm test
-      - run: npm run smoke
       - run: npm run dist
       - name: Try the packaged app
         shell: pwsh
@@ -22,10 +23,17 @@ jobs:
           Start-Sleep 12
           if ($p.HasExited) { throw "The packaged app closed by itself with code $($p.ExitCode)" }
           Stop-Process -Name "Reaction Overlay" -Force
+      - name: Prove that these files were built here
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            dist/Reaction-Overlay-*.exe
+            dist/Reaction-Overlay-*.zip
       - name: Publish the release
         shell: bash
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           version=$(node -p "require('./package.json').version")
+          node scripts/release-notes.js > dist/notes.md
           cd dist && sha256sum Reaction-Overlay-*.exe Reaction-Overlay-*.zip > SHA256SUMS.txt
-          gh release create "v$version" Reaction-Overlay-*.exe Reaction-Overlay-*.zip SHA256SUMS.txt --target "$GITHUB_SHA" --title "Reaction Overlay $version" --notes-file ../docs/release-notes.md
+          gh release create "v$version" Reaction-Overlay-*.exe Reaction-Overlay-*.zip SHA256SUMS.txt --target "$GITHUB_SHA" --title "Reaction Overlay $version" --notes-file notes.md

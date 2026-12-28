@@ -53,6 +53,8 @@ $('#scopy').onclick = async () => {
   await ro.call('details');
   say('Details copied.');
 };
+$('#newversion').onclick = () => ro.call('getNew');
+$('#updates').onchange = e => set({ updates: e.target.checked });
 const update = $('#upd');
 let checked = false;
 update.onclick = async () => {
@@ -154,7 +156,10 @@ addEventListener(
 /* ---- draw ---- */
 let drawnKeys = '';
 let drawnDisplays = '';
-export function drawSettings({ cfg, keys, displays, version }) {
+export function drawSettings({ cfg, keys, displays, version, newVersion }) {
+  $('#newversion').hidden = !newVersion;
+  if (newVersion) text($('#newversion'), `Get version ${newVersion}`);
+  $('#updates').checked = cfg.updates;
   for (const b of $$('[data-theme-pick]')) b.setAttribute('aria-pressed', b.dataset.themePick === cfg.theme);
 
   const list = JSON.stringify(displays);

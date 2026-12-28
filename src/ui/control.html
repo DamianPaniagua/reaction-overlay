@@ -64,6 +64,7 @@
         ><button data-v="screen">My screen</button>
       </div>
       <nav>
+        <button id="newversion" class="btn small" hidden></button>
         <button class="icon-btn" data-set="keys" aria-label="Shortcuts" title="Shortcuts">
           <svg class="i l"><use href="#i-keys" /></svg></button
         ><button class="icon-btn" data-set="plex" aria-label="Settings" title="Settings">
@@ -399,6 +400,10 @@
           <div class="line">
             <span id="ver"></span><button id="upd" class="btn">Check for a new version</button>
           </div>
+          <label class="switch line"
+            ><span>Tell me about new versions<small>Asks GitHub at the start and once a day</small></span
+            ><input type="checkbox" id="updates"
+          /></label>
         </div>
       </div>
     </dialog>

@@ -3,6 +3,7 @@ on:
   push: { branches: [main] }
   pull_request:
   workflow_dispatch:
+  workflow_call:
 permissions: { contents: read }
 jobs:
   windows:
@@ -27,18 +28,12 @@ jobs:
           Start-Sleep 12
           if ($p.HasExited) { throw "The packaged app closed by itself with code $($p.ExitCode)" }
           Stop-Process -Name "Reaction Overlay" -Force
-      - name: Install it like a visitor would, then remove it
+      - name: Check that the security switches are set
+        run: npx --no-install electron-fuses read --app "dist/win-unpacked/Reaction Overlay.exe"
+      - name: Install it like a visitor would, update it, then remove it
         shell: pwsh
-        run: |
-          $setup = Get-Item dist/Reaction-Overlay-Setup-*.exe
-          Start-Process $setup -ArgumentList "/S" -Wait
-          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter "Reaction Overlay.exe" | Select-Object -First 1
-          if (-not $exe) { throw "The installer did not install the app" }
-          $p = Start-Process $exe.FullName -PassThru; Start-Sleep 12
-          if ($p.HasExited) { throw "The installed app closed by itself with code $($p.ExitCode)" }
-          Write-Host "ok    installed app runs  $($setup.Name) $([math]::Round($setup.Length / 1MB)) MB"
-          Stop-Process -Name "Reaction Overlay" -Force; Start-Sleep 2
-          Start-Process (Get-ChildItem $exe.Directory -Filter "Uninstall*.exe").FullName -ArgumentList "/S" -Wait
+        run: ./test/installer.ps1
+      - run: node scripts/release-notes.js
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: 'app-picture-node-${{ matrix.node }}', path: smoke/*.png, if-no-files-found: ignore }

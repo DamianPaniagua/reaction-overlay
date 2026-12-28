@@ -176,6 +176,17 @@ async function controls() {
     if (r.error && !/Another app/.test(r.error)) throw new Error(r.error);
     return true;
   });
+  await check('a new version is announced, unless that is turned off', async () => {
+    const shown = yes => inApp(`document.querySelector('#newversion').hidden === ${!yes}`);
+    state.newVersion = '99.0.0';
+    await ask('set', { updates: true });
+    const announced = await until(() => shown(true), 5);
+    await ask('set', { updates: false });
+    const quiet = await until(() => shown(false), 5);
+    await ask('set', { updates: true });
+    state.newVersion = null;
+    return announced && quiet;
+  });
   await check('moving things on the real screen', async () => {
     const bar = shown =>
       onScreen(`(getComputedStyle(document.querySelector('#bar')).display === 'flex') === ${shown}`);

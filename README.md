@@ -85,7 +85,9 @@ Plex for Windows plays video with [mpv](https://mpv.io), which has a control cha
 
 ## Privacy
 
-Everything happens on your PC. The app does not record, save or upload the reaction, the movie or your account details, and there is no tracking. It goes online for the pages you open, your own Plex server, one download of FFmpeg the first time you sync, and GitHub if you press **Check for a new version**.
+Everything happens on your PC. The app does not record, save or upload the reaction, the movie or your account details, and there is no tracking. It goes online for the pages you open, your own Plex server, one download of FFmpeg the first time you sync, and GitHub, at the start and once a day, to see if there is a new version. You can turn that off in **Settings**, **Help**.
+
+Uninstalling takes the app's line out of Plex's settings and asks if your setups should go too.
 
 It does not unlock anything either. You need your own access to the reaction and your own copy of the movie, so please keep supporting the creators you watch.
 
@@ -94,7 +96,7 @@ It does not unlock anything either. You need your own access to the reaction and
 - Movies on streaming sites, as far as those sites allow it
 - Sound level bars in the app
 
-Ideas and bug reports are welcome in [issues](https://github.com/DamianPaniagua/reaction-overlay/issues).
+Ideas and bug reports are welcome in [issues](https://github.com/DamianPaniagua/reaction-overlay/issues). [CONTRIBUTING.md](CONTRIBUTING.md) says how to help, [SECURITY.md](SECURITY.md) how to report a security problem, and [CHANGELOG.md](CHANGELOG.md) what changed.
 
 ## Build it yourself
 
@@ -113,6 +115,8 @@ npm start
 | `npm run smoke` | Starts the real app and checks each part |
 | `npm run lint` | Checks the code style. `npm run format` fixes it |
 | `npm run dist` | Makes the installer, on Windows |
+
+GitHub builds every download from the code you see here. From 1.1.0 on you can check that with the [GitHub CLI](https://cli.github.com): `gh attestation verify <file> --repo DamianPaniagua/reaction-overlay`.
 
 The main program is in `src`, one file for each job, and starts in `src/main.js`. The two pages are in `src/ui`: `control.js` is the app window, `overlay.js` is what floats over Plex, and `sync.js` decides what to move.
 

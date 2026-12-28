@@ -5,6 +5,7 @@ const path = require('path');
 
 const NAME = 'reaction-overlay-plex';
 const LINE = `input-ipc-server=${NAME}`;
+const BACKUP = '.before-reaction-overlay';
 const FRESH = 2000; // how long an answer from the disk is good for, in ms
 
 function files() {
@@ -54,7 +55,7 @@ function enable() {
   for (const file of all) {
     const old = read(file);
     if (channelIn(old)) continue;
-    if (fs.existsSync(file)) fs.copyFileSync(file, file + '.before-reaction-overlay');
+    if (fs.existsSync(file)) fs.copyFileSync(file, file + BACKUP);
     // Options after a [profile] header belong to that profile, so ours goes first.
     fs.writeFileSync(file, `${LINE}\r\n${old}`);
   }
@@ -80,4 +81,14 @@ function disable() {
   return { ok: true };
 }
 
-module.exports = { setup, channels, enable, disable, channelIn };
+// The app is being removed: take the line out and leave no copies behind.
+function cleanUp() {
+  try {
+    disable();
+    for (const file of files()) fs.rmSync(file + BACKUP, { force: true });
+  } catch (e) {
+    console.error('Plex settings not cleaned up:', e.message);
+  }
+}
+
+module.exports = { setup, channels, enable, disable, cleanUp, channelIn };

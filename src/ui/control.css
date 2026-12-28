@@ -120,6 +120,7 @@ h1 {
 }
 nav {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: 2px;
   padding-right: calc(100vw - env(titlebar-area-width, calc(100vw - 8px)) - env(titlebar-area-x, 0px) + 8px);
