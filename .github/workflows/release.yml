@@ -23,7 +23,7 @@ jobs:
           Stop-Process -Name "Reaction Overlay" -Force
       - name: Publish the release
         shell: bash
-        env: { GH_TOKEN: "${{ github.token }}" }
+        env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           version=$(node -p "require('./package.json').version")
           cd dist && sha256sum Reaction-Overlay-*.exe Reaction-Overlay-*.zip > SHA256SUMS.txt

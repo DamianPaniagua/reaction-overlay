@@ -12,12 +12,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: "${{ matrix.node }}", cache: npm }
+        with: { node-version: '${{ matrix.node }}', cache: npm }
       - run: npm ci
       - run: npm test
       - name: Start the app and check each part
         run: npm run smoke
-        env: { SMOKE_OUT: "${{ github.workspace }}/smoke" }
+        env: { SMOKE_OUT: '${{ github.workspace }}/smoke' }
       - run: npm run dist
       - name: Try the packaged app
         shell: pwsh
@@ -40,4 +40,4 @@ jobs:
           Start-Process (Get-ChildItem $exe.Directory -Filter "Uninstall*.exe").FullName -ArgumentList "/S" -Wait
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "app-picture-node-${{ matrix.node }}", path: smoke/*.png, if-no-files-found: ignore }
+        with: { name: 'app-picture-node-${{ matrix.node }}', path: smoke/*.png, if-no-files-found: ignore }

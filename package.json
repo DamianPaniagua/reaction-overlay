@@ -18,9 +18,13 @@
     "dist": "electron-builder --win --publish never"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "electron": "45.8.2",
     "electron-builder": "26.18.0",
-    "onnxruntime-web": "1.31.1"
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "onnxruntime-web": "1.31.1",
+    "prettier": "^3.10.3"
   },
   "build": {
     "appId": "app.reactionoverlay",
