@@ -1,10 +1,10 @@
 <p align="center"><img src="assets/icon.png" width="112" alt=""></p>
 <h1 align="center">Reaction Overlay</h1>
 <p align="center">Watch Patreon reactions over your own Plex, in full quality and in sync.<br>Free and open source, for Windows.</p>
-<p align="center"><a href="https://github.com/DamianPaniagua/reaction-overlay/releases/latest"><b>Download the latest version</b></a></p>
+<p align="center"><b>The installer is not out yet.</b> Until it is, you can <a href="#build-it-yourself">run it from the source</a>.</p>
 
 ![A film playing full screen with a reactor cut out in the corner and a see-through chat at the top right](docs/overlay.jpg)
-<sub>A demo with a drawn reactor and the open film Big Buck Bunny.</sub>
+<sub>A staged picture with a drawn reactor and the open film Big Buck Bunny.</sub>
 
 Full-length reactions show the movie in a small, blurry corner. Reaction Overlay turns that around. Your own copy plays full screen in Plex, and the reactor and their chat float on top of it.
 
@@ -14,15 +14,22 @@ Full-length reactions show the movie in a small, blurry corner. Reaction Overlay
 - **It keeps up.** When the reactor pauses to talk, Plex waits. When they carry on, so does Plex.
 - **Live streams and past videos** both work.
 
+## What you need
+
+- Windows 10 or 11
+- [Plex for Windows](https://www.plex.tv/media-server-downloads/?cat=plex+desktop), the desktop app
+- Your own copy of what you are watching, in Plex
+- Your own access to the reaction
+
+A graphics card is optional. It makes the cutout smoother.
+
 ## Get started
 
-1. Download **Reaction-Overlay-Setup** from the [latest release](https://github.com/DamianPaniagua/reaction-overlay/releases/latest) and open it. Windows may warn you because the app is new and not signed. Choose **More info**, then **Run anyway**.
+1. Start the app. There is no installer to download yet, so for now follow [Build it yourself](#build-it-yourself).
 2. Play the reaction in your browser and pick that window in the app.
 3. Drag the three boxes onto the reactor, the chat and the movie.
 4. Press **Connect Plex**, then close Plex completely and open it again. You only do this once.
 5. Start the same episode in Plex and press **Sync now**.
-
-You need Windows 10 or 11, [Plex for Windows](https://www.plex.tv/media-server-downloads/?cat=plex+desktop) and your own copy of what you are watching. A graphics card makes the cutout smoother.
 
 ![The app with boxes around the reactor, the chat and the movie, and a sync panel showing two film strips lined up](docs/pieces.png)
 
@@ -86,6 +93,8 @@ It does not unlock anything either. You need your own access to the reaction and
 Ideas and bug reports are welcome in [issues](https://github.com/DamianPaniagua/reaction-overlay/issues).
 
 ## Build it yourself
+
+You need [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 22.12 or newer. Node 22.12 and 24 are tested.
 
 ```
 git clone https://github.com/DamianPaniagua/reaction-overlay

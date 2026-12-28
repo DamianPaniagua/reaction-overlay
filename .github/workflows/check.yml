@@ -7,11 +7,12 @@ permissions: { contents: read }
 jobs:
   windows:
     runs-on: windows-latest
+    strategy: { fail-fast: false, matrix: { node: ['22.12.0', '24'] } }
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
+        with: { node-version: "${{ matrix.node }}", cache: npm }
       - run: npm ci
       - run: npm test
       - name: Start the app and check each part
@@ -39,4 +40,4 @@ jobs:
           Start-Process (Get-ChildItem $exe.Directory -Filter "Uninstall*.exe").FullName -ArgumentList "/S" -Wait
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: app-picture, path: smoke/*.png, if-no-files-found: ignore }
+        with: { name: "app-picture-node-${{ matrix.node }}", path: smoke/*.png, if-no-files-found: ignore }
