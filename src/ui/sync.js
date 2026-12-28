@@ -329,22 +329,25 @@ export class Sync {
     if (!this.keys || to < this.keys.from || from > this.keys.to)
       this.keys = { from: middle, to: middle, parts: [] };
     const { keys } = this;
+    const nothing = { fine: true, part: null };
     const [before, after] = await Promise.all([
-      from < keys.from ? this.readKeyPart(from, keys.from) : null,
-      to > keys.to ? this.readKeyPart(keys.to, to) : null,
+      from < keys.from ? this.readKeyPart(from, keys.from) : nothing,
+      to > keys.to ? this.readKeyPart(keys.to, to) : nothing,
     ]);
     if (this.keys !== keys) return []; // another file plays now
-    // Only what really came back counts as read.
-    if (before) keys.from = from;
-    if (after) keys.to = to;
-    keys.parts.push(...[before, after].filter(Boolean));
+    // What failed is read again next time.
+    if (before.fine) keys.from = Math.min(from, keys.from);
+    if (after.fine) keys.to = Math.max(to, keys.to);
+    keys.parts.push(...[before.part, after.part].filter(Boolean));
     return keys.parts;
   }
   async readKeyPart(from, to) {
-    const part = await this.read('keys', from, to);
+    const got = await this.api.film('keys', from, to);
+    if (!got?.n) return { fine: Boolean(got && !got.err), part: null }; // past the end there is nothing to read
+    const part = toTrack(got, this.film.hdr);
     // Some files have a key picture only every ten seconds or more. Then read two a second.
-    const sparse = part && (part.last() - part.first()) / part.n > 9;
-    return (sparse && (await this.read('fps', part.first(), part.last()))) || part;
+    const sparse = (part.last() - part.first()) / part.n > 9;
+    return { fine: true, part: (sparse && (await this.read('fps', part.first(), part.last()))) || part };
   }
   // The likeliest places for what the reaction shows now, best first.
   likelyPlaces(parts, from, to) {

@@ -99,6 +99,8 @@ async function videoReader() {
     if (!film.state.ready) throw new Error(film.state.text);
     const { n, t } = await film.frames('dense', 5, 6);
     if (n < 23 || Math.abs(t[0] - 5) > 0.05) throw new Error(`${n} pictures from ${t[0]}`);
+    const past = await film.frames('keys', 60, 90);
+    if (past.n || past.err) throw new Error('past the end: ' + JSON.stringify(past.err));
     return `${n} pictures`;
   });
 }

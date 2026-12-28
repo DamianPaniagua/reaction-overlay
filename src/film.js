@@ -149,6 +149,7 @@ class Film extends EventEmitter {
   }
 
   /* ---- reading pictures ---- */
+  // No pictures and no error means there is nothing there, past the end for example.
   // kind: 'keys' only the pictures that are quick to read, 'fps' two a second, 'dense' every one.
   frames(kind, from, to) {
     if (!this.source) return Promise.resolve({ n: 0, err: 'nothing open' });
@@ -173,7 +174,10 @@ class Film extends EventEmitter {
       let err = '';
       let rest = '';
       this.jobs.add(p);
-      const tooLong = setTimeout(() => p.kill(), 45000);
+      const tooLong = setTimeout(() => {
+        err = 'it took too long';
+        p.kill();
+      }, 45000);
       try {
         os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL);
       } catch {

@@ -6,7 +6,7 @@ import { Sync } from '../src/ui/sync.js';
 
 // Plays a reaction and Plex side by side on a made-up clock. at(T) is where the reactor's film is after T
 // seconds. during(sync, T) runs before each step.
-async function play({ seconds, at, plexFrom, before = () => {}, during = () => {} }) {
+async function play({ seconds, at, plexFrom, broken = () => false, before = () => {}, during = () => {} }) {
   const begin = 1e6;
   const plex = { pos: plexFrom, playing: true, speed: 1 };
   const sent = [];
@@ -22,6 +22,7 @@ async function play({ seconds, at, plexFrom, before = () => {}, during = () => {
   };
   const readFilm = (kind, from, to) => {
     reads.push({ kind, from, to });
+    if (broken(now - begin)) return { n: 0, err: 'the connection was lost' };
     const step = kind === 'dense' ? 1 / 24 : 2.1;
     const t = [];
     for (let x = Math.ceil(Math.max(0, from) / step) * step; x < Math.min(to, 260); x += step) t.push(x);
@@ -118,8 +119,19 @@ test('looking again does not read the same part of the file again', async () => 
   const { reads, said } = await play({ seconds: 45, plexFrom: 100, at, before: s => s.now() });
   const parts = reads.filter(r => r.kind === 'keys').sort((a, b) => a.from - b.from);
   assert.ok(parts.length > 2);
-  const inFile = parts.filter(r => r.from < 258); // past the end there is nothing to remember
-  for (let i = 1; i < inFile.length; i++)
-    assert.ok(inFile[i].from >= inFile[i - 1].to - 1e-6, JSON.stringify(inFile));
+  for (let i = 1; i < parts.length; i++)
+    assert.ok(parts[i].from >= parts[i - 1].to - 1e-6, JSON.stringify(parts));
+  assert.equal(said.at(-1), 'In sync, checked twice');
+});
+test('a part that could not be read is read again', async () => {
+  const at = T => (T < 20 ? 5000 + T : 60 + T);
+  const { reads, said } = await play({
+    seconds: 45,
+    plexFrom: 100,
+    at,
+    broken: T => T < 12,
+    before: s => s.now(),
+  });
+  assert.ok(reads.filter(r => r.kind === 'keys').length > 6);
   assert.equal(said.at(-1), 'In sync, checked twice');
 });

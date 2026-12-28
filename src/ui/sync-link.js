@@ -55,7 +55,7 @@ async function heard(m) {
   } else if (m.pair) ro.call('pair', { his: m.pair[0], plex: m.pair[1] });
   else if (m.film) {
     const { id, ...ask } = m.film;
-    const got = await ro.call('film', ask).catch(() => ({ n: 0 }));
+    const got = await ro.call('film', ask).catch(e => ({ n: 0, err: e.message }));
     worker.postMessage({ filmGot: { ...got, id } });
   }
 }
