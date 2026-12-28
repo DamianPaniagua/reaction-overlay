@@ -308,10 +308,9 @@ nav {
 /* the panels under them */
 #docks {
   display: grid;
-  grid-template-columns: minmax(180px, 0.92fr) minmax(200px, 0.95fr) minmax(170px, 0.92fr) minmax(
-      256px,
-      1.4fr
-    ) minmax(158px, 0.7fr);
+  grid-template-columns:
+    minmax(180px, 0.92fr) minmax(200px, 0.95fr) minmax(170px, 0.92fr) minmax(256px, 1.4fr)
+    minmax(158px, 0.7fr);
   gap: 14px;
   padding: 4px 16px 8px;
   height: 284px;

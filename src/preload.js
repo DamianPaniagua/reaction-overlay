@@ -6,7 +6,6 @@ const CALL = [
   'windows',
   'useWindow',
   'usePlayer',
-  'nav',
   'drive',
   'set',
   'resetCrop',

@@ -1,108 +1,92 @@
-// The right-click menu on a piece. The app window and the real screen share it.
-const SIZES = { face: { S: 0.15, M: 0.21, L: 0.3 }, chat: { S: 0.17, M: 0.225, L: 0.3 } },
-  EDGE = 0.012;
-export const START = { face: { x: 0.012, y: 0.605, w: 0.21 }, chat: { x: 0.765, y: 0.03, w: 0.225 } };
+// Small menus, and the right-click menu on a piece. The app window and the real screen share it.
+const SIZES = { face: { S: 0.15, M: 0.21, L: 0.3 }, chat: { S: 0.17, M: 0.225, L: 0.3 } };
+const SIZE_NAMES = { S: 'Small', M: 'Medium', L: 'Large' };
+const CORNERS = { tl: 'Top left', tr: 'Top right', bl: 'Bottom left', br: 'Bottom right' };
+const EDGE = 0.012; // space left at the side of the screen
+const TICK = '<svg class="i" viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5"/></svg>';
+
 let open = null;
-export const closeMenu = () => {
-  if (open) {
-    open.remove();
-    open = null;
-  }
-};
+export const menuBox = () => open;
+export function closeMenu() {
+  open?.remove();
+  open = null;
+}
+
+function add(parent, tag, props = {}) {
+  const el = Object.assign(document.createElement(tag), props);
+  parent.append(el);
+  return el;
+}
+
+// fill(menu) puts the items in.
 export function menuAt(x, y, fill) {
   closeMenu();
-  const m = (open = document.createElement('div'));
-  m.className = 'menu';
-  m.setAttribute('role', 'menu');
-  fill(m);
-  document.body.append(m);
-  const r = m.getBoundingClientRect();
-  m.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px';
-  m.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px';
-  return m;
+  const menu = add(document.body, 'div', { className: 'menu', role: 'menu' });
+  open = menu;
+  fill(menu);
+  const { width, height } = menu.getBoundingClientRect();
+  menu.style.left = Math.max(8, Math.min(x, innerWidth - width - 8)) + 'px';
+  menu.style.top = Math.max(8, Math.min(y, innerHeight - height - 8)) + 'px';
+  return menu;
 }
-export const item = (m, text, run, { cls = '', on = false } = {}) => {
-  const b = document.createElement('button');
-  b.setAttribute('role', 'menuitem');
-  b.className = cls;
-  b.textContent = text;
-  if (on) {
-    const t = document.createElement('span');
-    t.className = 'tick';
-    t.innerHTML = '<svg class="i" viewBox="0 0 24 24"><path d="M4 12.500l5 5L20 6.500"/></svg>';
-    b.append(t);
-  }
-  b.onclick = () => {
-    closeMenu();
-    run();
-  };
-  m.append(b);
-  return b;
+const choose = run => () => {
+  closeMenu();
+  run();
 };
-export const rule = m => m.append(document.createElement('hr'));
+export function item(menu, textContent, run, { className = '', on = false } = {}) {
+  const b = add(menu, 'button', { role: 'menuitem', textContent, className, onclick: choose(run) });
+  if (on) add(b, 'span', { className: 'tick', innerHTML: TICK });
+}
+export const rule = menu => add(menu, 'hr');
+
+function row(menu, className, name) {
+  const r = add(menu, 'div', { className });
+  add(r, 'span', { textContent: name });
+  return r;
+}
+
+/* ---- the menu on the reactor or the chat ---- */
+// Grow or shrink towards the middle of the screen, so a piece in a corner stays in it.
+function withWidth({ x, y, w }, wide, tall) {
+  const right = x + w / 2 > 0.5;
+  const low = y + tall(w) / 2 > 0.5;
+  return { x: right ? x + w - wide : x, y: low ? y + tall(w) - tall(wide) : y, w: wide };
+}
+function inCorner(id, corner, w, tall) {
+  // The reactor goes a touch below the bottom, so the cut-out body never floats.
+  const bottom = id === 'face' ? 1 - tall(w) * 0.95 : 1 - EDGE * 2 - tall(w);
+  return { x: corner[1] === 'l' ? EDGE : 1 - EDGE - w, y: corner[0] === 't' ? EDGE * 2 : bottom, w };
+}
+
 // tall(id, width) gives the height the piece would have, as a part of the screen.
-export function pieceMenu(x, y, id, st, { tall, place, look }) {
-  const l = st.cfg.look[id],
-    p = st.cfg.place[id];
-  return menuAt(x, y, m => {
-    const row = (cls, name) => {
-      const d = document.createElement('div');
-      d.className = cls;
-      const s = document.createElement('span');
-      s.textContent = name;
-      d.append(s);
-      m.append(d);
-      return d;
-    };
-    const sizes = row('sizes', 'Size');
-    for (const k of ['S', 'M', 'L']) {
-      const b = document.createElement('button');
-      b.textContent = k;
-      b.setAttribute('aria-label', { S: 'Small', M: 'Medium', L: 'Large' }[k]);
-      b.onclick = () => {
-        closeMenu();
-        const w = SIZES[id][k],
-          h0 = tall(id, p.w),
-          h = tall(id, w),
-          right = p.x + p.w / 2 > 0.5,
-          low = p.y + h0 / 2 > 0.5;
-        place(id, { x: right ? p.x + p.w - w : p.x, y: low ? p.y + h0 - h : p.y, w });
-      };
-      sizes.append(b);
+export function pieceMenu(x, y, id, state, { tall, place, look }) {
+  const now = state.cfg.look[id];
+  const at = state.cfg.place[id];
+  const height = w => tall(id, w);
+  const toggle = (menu, name, what) =>
+    item(menu, name, () => look(id, { [what]: !now[what] }), { on: now[what] });
+  return menuAt(x, y, menu => {
+    const sizes = row(menu, 'sizes', 'Size');
+    for (const [k, w] of Object.entries(SIZES[id])) {
+      const onclick = choose(() => place(id, withWidth(at, w, height)));
+      add(sizes, 'button', { textContent: k, ariaLabel: SIZE_NAMES[k], onclick });
     }
-    const corners = row('corners', 'Corner');
-    for (const [c, name] of [
-      ['tl', 'Top left'],
-      ['tr', 'Top right'],
-      ['bl', 'Bottom left'],
-      ['br', 'Bottom right'],
-    ]) {
-      const b = document.createElement('button');
-      b.setAttribute('aria-label', name);
-      b.title = name;
-      b.innerHTML = `<i class="${c}"></i>`;
-      b.onclick = () => {
-        closeMenu();
-        const h = tall(id, p.w),
-          bottom = id === 'face' ? -h * 0.05 : EDGE * 2;
-        place(id, {
-          x: c[1] === 'l' ? EDGE : 1 - EDGE - p.w,
-          y: c[0] === 't' ? EDGE * 2 : 1 - bottom - h,
-          w: p.w,
-        });
-      };
-      corners.append(b);
+    const corners = row(menu, 'corners', 'Corner');
+    for (const [corner, title] of Object.entries(CORNERS)) {
+      const onclick = choose(() => place(id, inCorner(id, corner, at.w, height)));
+      add(corners, 'button', { title, ariaLabel: title, innerHTML: `<i class="${corner}"></i>`, onclick });
     }
-    rule(m);
+    rule(menu);
     if (id === 'face') {
-      item(m, 'Cut out the background', () => look(id, { cut: !l.cut }), { on: l.cut });
-      item(m, 'Mirror', () => look(id, { flip: !l.flip }), { on: l.flip });
-    } else item(m, 'See-through background', () => look(id, { cut: !l.cut }), { on: l.cut });
-    rule(m);
-    item(m, 'Put it back where it started', () => place(id, { ...START[id] }));
-    item(m, id === 'face' ? 'Hide the reactor' : 'Hide the chat', () => look(id, { on: false }));
+      toggle(menu, 'Cut out the background', 'cut');
+      toggle(menu, 'Mirror', 'flip');
+    } else toggle(menu, 'See-through background', 'cut');
+    rule(menu);
+    item(menu, 'Put it back where it started', () => ro.call('resetPlace', id));
+    item(menu, id === 'face' ? 'Hide the reactor' : 'Hide the chat', () => look(id, { on: false }));
   });
 }
+
 addEventListener(
   'pointerdown',
   e => {
@@ -113,13 +97,11 @@ addEventListener(
 addEventListener('blur', closeMenu);
 addEventListener('keydown', e => {
   if (!open) return;
-  const b = [...open.querySelectorAll('button')],
-    i = b.indexOf(document.activeElement);
-  if (e.key === 'Escape') {
-    closeMenu();
-    e.preventDefault();
-  } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-    b[(i + (e.key === 'ArrowDown' ? 1 : -1) + b.length) % b.length].focus();
-    e.preventDefault();
-  }
+  if (e.key === 'Escape') closeMenu();
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    const all = [...open.querySelectorAll('button')];
+    const step = e.key === 'ArrowDown' ? 1 : -1;
+    all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus();
+  } else return;
+  e.preventDefault();
 });

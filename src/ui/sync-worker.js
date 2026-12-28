@@ -1,61 +1,45 @@
+// Runs the sync apart from the drawing, so the overlay stays smooth while it compares pictures.
 import { Sync } from './sync.js';
-let asks = 0;
-const waiting = new Map();
-const s = new Sync({
-  plex: (c, a) => postMessage({ plex: c, a }),
-  react: (c, a) => postMessage({ react: c, a }),
-  say: m => postMessage({ say: m }),
-  trim: x => postMessage({ trim: x }),
-  pair: (a, b) => postMessage({ pair: [a, b] }),
+
+const now = () => Date.now() / 1000;
+const waiting = new Map(); // questions about the film -> who is waiting for the answer
+let questions = 0;
+
+const sync = new Sync({
+  plex: (command, a) => postMessage({ plex: command, a }),
+  react: (command, a) => postMessage({ react: command, a }),
+  say: say => postMessage({ say }),
+  trim: trim => postMessage({ trim }),
+  pair: (his, plex) => postMessage({ pair: [his, plex] }),
   film: (kind, from, to) =>
-    new Promise(done => {
-      const id = ++asks;
-      waiting.set(id, done);
+    new Promise(answer => {
+      const id = ++questions;
+      waiting.set(id, answer);
       postMessage({ film: { id, kind, from, to } });
     }),
 });
-const T = () => Date.now() / 1000;
-s.T = T();
-onmessage = ({ data: d }) => {
-  if (d.r) s.onReact(d.t, d.r);
-  else if (d.p) s.onPlex(d.t, d.p);
-  else if ('play' in d) s.setPlay(d.play, T());
-  else if (d.plexState) s.setPlex(d.plexState, T());
-  else if (d.filmState) s.setFilm(d.filmState);
-  else if (d.filmGot) {
-    const f = waiting.get(d.filmGot.id);
-    waiting.delete(d.filmGot.id);
-    if (f) f(d.filmGot);
-  } else if (d.now) {
-    s.T = Math.max(s.T, T());
-    s.now();
-  } else if ('nudge' in d) s.nudge(d.nudge);
-  else if (d.forget) s.forget();
-  else if (d.cfg) {
-    if (s.box !== d.cfg.box) {
-      s.box = d.cfg.box;
-      s.fit = null;
-      s.A.clear();
-    }
-    s.trim = d.cfg.trim;
-    s.setSource(d.cfg.source);
-    s.setAuto(d.cfg.auto, d.cfg.every);
+sync.time = now();
+
+onmessage = ({ data: m }) => {
+  if (m.r) sync.onReact(m.t, m.r);
+  else if (m.p) sync.onPlex(m.t, m.p);
+  else if (m.plexState) sync.setPlex(m.plexState, now());
+  else if (m.filmState) sync.setFilm(m.filmState);
+  else if ('play' in m) sync.setPlay(m.play, now());
+  else if ('nudge' in m) sync.nudge(m.nudge);
+  else if (m.filmGot) {
+    waiting.get(m.filmGot.id)?.(m.filmGot);
+    waiting.delete(m.filmGot.id);
+  } else if (m.now) {
+    sync.time = now();
+    sync.now();
+  } else if (m.cfg) {
+    const { box, auto, every, trim, source } = m.cfg;
+    sync.setBox(box);
+    sync.trim = trim;
+    sync.setSource(source);
+    sync.setAuto(auto, every);
   }
 };
-setInterval(() => s.tick(T()), 40);
-setInterval(
-  () =>
-    postMessage({
-      pos: s.plexClock(T()),
-      playing: s.plex.playing,
-      gap: s.gap(T()),
-      frozen: s.frozen,
-      held: !!s.held,
-      D: s.D,
-      still: +s.mr.stillFor(T()).toFixed(1),
-      his: s.A.n,
-      spots: s.spots,
-      why: s.why,
-    }),
-  500,
-);
+setInterval(() => sync.tick(now()), 40);
+setInterval(() => postMessage(sync.stats(now())), 500);

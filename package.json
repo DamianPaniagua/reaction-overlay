@@ -1,7 +1,7 @@
 {
   "name": "reaction-overlay",
   "productName": "Reaction Overlay",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Watch Patreon reactions over your own Plex, in full quality and in sync.",
   "homepage": "https://github.com/DamianPaniagua/reaction-overlay",
   "license": "GPL-3.0-only",
@@ -13,7 +13,9 @@
   "scripts": {
     "postinstall": "node scripts/vendor.js",
     "start": "electron .",
-    "test": "node --test \"test/*.test.mjs\"",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "test": "node --test \"test/*.test.*js\"",
     "smoke": "electron test/smoke/main.js",
     "dist": "electron-builder --win --publish never"
   },

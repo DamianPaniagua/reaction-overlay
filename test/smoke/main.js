@@ -2,38 +2,46 @@
 // Starts the real app and checks the parts that only exist on a real machine: windows, capture, the cutout
 // engine, the video reader, the Plex control channel and the Windows media controls. Run with: npm run smoke
 const { app } = require('electron');
-const fs = require('fs'),
-  os = require('os'),
-  path = require('path'),
-  net = require('net');
 const { spawn, execFileSync } = require('child_process');
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ro-smoke-')),
-  out = process.env.SMOKE_OUT || dir,
-  win = process.platform === 'win32';
+const fs = require('fs');
+const http = require('http');
+const net = require('net');
+const os = require('os');
+const path = require('path');
+
+const onWindows = process.platform === 'win32';
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ro-smoke-'));
+const out = process.env.SMOKE_OUT || dir;
+const conf = path.join(dir, 'Plex', 'mpv.conf');
+const clip = path.join(dir, 'clip.mp4');
+const pipe = onWindows ? '\\\\.\\pipe\\reaction-overlay-plex' : '/tmp/reaction-overlay-plex';
 fs.mkdirSync(out, { recursive: true });
+fs.mkdirSync(path.dirname(conf));
+fs.writeFileSync(conf, '[demo]\r\nvolume=50\r\n');
 app.setPath('userData', path.join(dir, 'user'));
 process.env.LOCALAPPDATA = dir;
-fs.mkdirSync(path.join(dir, 'Plex'));
-fs.writeFileSync(path.join(dir, 'Plex', 'mpv.conf'), '[demo]\r\nvolume=50\r\n');
+
 const problems = [];
 app.on('web-contents-created', (_e, w) =>
   w.on('console-message', m => {
     if (m.level === 'error') problems.push(`${m.message} (${m.sourceId}:${m.lineNumber})`);
   }),
 );
-const R = require('../../src/main.js'),
-  sleep = ms => new Promise(r => setTimeout(r, ms));
-let failed = 0;
-const until = async (f, s) => {
-  for (const end = Date.now() + s * 1000; Date.now() < end; await sleep(200)) {
-    const v = await f();
+const { state, sync, player, actions, settings } = require('../../src/main.js');
+
+/* ---- helpers ---- */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function until(test, seconds) {
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; await sleep(200)) {
+    const v = await test();
     if (v) return v;
   }
   return null;
-};
-async function check(name, f) {
+}
+let failed = 0;
+async function check(name, run) {
   try {
-    const v = await f();
+    const v = await run();
     if (v === false || v == null) throw new Error('no result');
     console.log(`ok    ${name}${typeof v === 'string' ? '  ' + v : ''}`);
   } catch (e) {
@@ -41,279 +49,270 @@ async function check(name, f) {
     console.log(`FAIL  ${name}  ${e.message}`);
   }
 }
-const shot = async (w, n) => fs.writeFileSync(path.join(out, n), (await w.webContents.capturePage()).toPNG());
+const inApp = js => state.control.webContents.executeJavaScript(js);
+const onScreen = js => state.overlay.webContents.executeJavaScript(js);
+const ask = (channel, value) => inApp(`ro.call('${channel}', ${JSON.stringify(value)})`);
+async function picture(w, name) {
+  fs.writeFileSync(path.join(out, name), (await w.webContents.capturePage()).toPNG());
+}
+const stats = async () =>
+  JSON.parse(
+    await onScreen(`(() => {
+      const v = document.querySelector('#v');
+      return JSON.stringify({ ...stats, size: v.videoWidth + 'x' + v.videoHeight, page: document.visibilityState });
+    })()`),
+  );
+async function newPictures() {
+  const { frames } = await stats();
+  const came = await until(async () => (await stats()).frames > frames + 5, 30);
+  const now = JSON.stringify(await stats());
+  if (!came) throw new Error(`${now} overlay visible: ${state.overlay.isVisible()}`);
+  return now;
+}
+
+/* ---- the checks ---- */
+async function windowsAndEngine() {
+  await check('both windows open', () =>
+    until(() => [state.control, state.overlay].every(w => w && !w.webContents.isLoading()), 30),
+  );
+  await check('cutout engine starts', async () => {
+    await until(() => state.engine !== 'starting', 120);
+    if (!['gpu', 'cpu'].includes(state.engine)) throw new Error(state.engine);
+    return state.engine;
+  });
+  await check('open windows can be listed', async () =>
+    Array.isArray(await ask('windows', { thumbs: true })),
+  );
+}
+
+async function videoReader() {
+  const film = sync.film();
+  await check('video reader downloads and starts', async () => {
+    await film.tool();
+    return execFileSync(film.exe, ['-version']).toString().split('\n')[0].slice(0, 40);
+  });
+  await check('video reader reads pictures at the right times', async () => {
+    const source = ['-f', 'lavfi', '-i', 'testsrc2=s=1280x720:r=24', '-t', '12'];
+    const code = ['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p'];
+    execFileSync(film.exe, ['-v', 'error', ...source, ...code, clip]);
+    await film.open({ path: clip, 'time-pos': 1 });
+    if (!film.state.ready) throw new Error(film.state.text);
+    const { n, t } = await film.frames('dense', 5, 6);
+    if (n < 23 || Math.abs(t[0] - 5) > 0.05) throw new Error(`${n} pictures from ${t[0]}`);
+    return `${n} pictures`;
+  });
+}
+
+// A stand-in for the player inside Plex, speaking the same language on the same pipe.
+async function plexChannel() {
+  const heard = [];
+  const got = test => until(() => heard.some(test), 5);
+  if (!onWindows) fs.rmSync(pipe, { force: true });
+  const server = net.createServer(s => {
+    const say = (name, data) => s.write(JSON.stringify({ event: 'property-change', name, data }) + '\n');
+    s.setEncoding('utf8');
+    s.on('error', () => {});
+    s.on('data', d => {
+      for (const line of d.trim().split('\n')) heard.push(JSON.parse(line).command);
+    });
+    say('path', clip);
+    say('pause', false);
+    say('core-idle', false);
+    say('volume', 80);
+    say('time-pos', 3.5);
+  });
+  server.listen(pipe);
+  const { plex } = sync;
+  await check('connects to Plex and sees it playing', async () => {
+    if (!plex.enable().ok) throw new Error('the line could not be added');
+    plex.start();
+    return until(() => plex.st.kind === 'mpv' && plex.st.playing && plex.st.pos === 3.5, 15);
+  });
+  await check('can jump and pause Plex', async () => {
+    plex.command('seek', 7.25);
+    plex.command('pause');
+    const jumped = await got(([c, to, how]) => c === 'seek' && to === 7.25 && how === 'absolute+exact');
+    return jumped && got(([c, name, value]) => c === 'set_property' && name === 'pause' && value === true);
+  });
+  await check('can read and set the Plex volume', async () => {
+    if (plex.st.vol !== 80) throw new Error('read ' + plex.st.vol);
+    await ask('plexVol', 35);
+    return got(([, name, value]) => name === 'volume' && value === 35);
+  });
+  await check('fine-tuning moves Plex and is remembered', async () => {
+    const { cfg } = settings();
+    await ask('useWindow', { id: 'window:0:0', name: 'none' });
+    await ask('fine', 0.25);
+    const moved = await got(([c, to]) => c === 'seek' && to >= 3.75 && to !== 7.25);
+    const kept = cfg.sync.trim === 0.25;
+    await ask('fine', -0.25);
+    return Boolean(moved && kept && cfg.sync.trim === 0);
+  });
+  server.close();
+}
+
+async function controls() {
+  await check('setups can be made, used and deleted from the app', async () => {
+    const { cfg } = settings();
+    const first = cfg.setup;
+    await ask('setup', { c: 'new', name: 'Second' });
+    await ask('set', { place: { face: { x: 0.5 } } });
+    await ask('setup', { c: 'use', name: first });
+    if (cfg.place.face.x === 0.5) throw new Error('first one changed');
+    await ask('setup', { c: 'use', name: 'Second' });
+    if (cfg.place.face.x !== 0.5) throw new Error('second one lost');
+    await ask('setup', { c: 'drop' });
+    return (
+      cfg.setup === first && (await until(() => inApp(`document.querySelector('#setupname').textContent`), 5))
+    );
+  });
+  await check('shortcuts can be changed', async () => {
+    for (const key of ['S', 'Control+Alt+H'])
+      if (!(await ask('key', { id: 'sync', key })).error) throw new Error('took ' + key);
+    const r = await ask('key', { id: 'sync', key: 'Control+Shift+F9' });
+    await ask('key', { id: 'sync' });
+    if (r.error && !/Another app/.test(r.error)) throw new Error(r.error);
+    return true;
+  });
+  await check('moving things on the real screen', async () => {
+    const bar = shown =>
+      onScreen(`(getComputedStyle(document.querySelector('#bar')).display === 'flex') === ${shown}`);
+    actions.setEditing(true);
+    const opened = await until(() => bar(true), 10);
+    actions.setEditing(false);
+    return opened && until(() => bar(false), 10);
+  });
+}
+
+const helperAnswers = () =>
+  new Promise((ok, no) => {
+    const script = path.join(__dirname, '../../src/plex-session.ps1');
+    const p = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script]);
+    let said = '';
+    const tooLong = setTimeout(() => {
+      p.kill();
+      no(new Error('no answer'));
+    }, 30000);
+    p.stdout.on('data', d => {
+      said += d;
+      if (!said.includes('\n')) return;
+      clearTimeout(tooLong);
+      p.stdin.end();
+      const line = said.split('\n')[0].trim();
+      const { error } = JSON.parse(line);
+      if (error) no(new Error(error));
+      else ok(line);
+    });
+  });
+
+// A small web page with a video on it.
+function website() {
+  const page = `<title>Smoke reaction</title><body style="margin:0">
+    <video src="/v" muted autoplay loop style="width:100vw"></video>`;
+  const server = http.createServer((q, s) => {
+    if (q.url !== '/v') return s.setHeader('content-type', 'text/html').end(page);
+    const { size } = fs.statSync(clip);
+    const [, from, to] = /bytes=(\d+)-(\d*)/.exec(q.headers.range || '') || [];
+    const start = Number(from || 0);
+    const end = Number(to || size - 1);
+    s.writeHead(from ? 206 : 200, {
+      'content-type': 'video/mp4',
+      'accept-ranges': 'bytes',
+      'content-length': end - start + 1,
+      ...(from ? { 'content-range': `bytes ${start}-${end}/${size}` } : {}),
+    });
+    fs.createReadStream(clip, { start, end })
+      .on('error', () => {})
+      .pipe(s);
+  });
+  return new Promise(r => server.listen(0, () => r(server)));
+}
+
+async function reactions() {
+  const { port } = (await website()).address();
+  await check('captures a reaction opened as a link', async () => {
+    const result = player.open(`http://localhost:${port}/`, settings());
+    if (result.error) throw new Error(result.error);
+    return newPictures();
+  });
+  await check('plays and pauses that reaction', async () => {
+    await until(() => state.play?.t > 0, 20);
+    const before = state.play;
+    await player.toggle();
+    const after = state.play;
+    await player.toggle();
+    if (!before || !after || before.paused === after.paused) throw new Error(JSON.stringify([before, after]));
+    return true;
+  });
+  await check('cuts out nothing while the overlay is hidden', async () => {
+    actions.setHidden(true);
+    await sleep(1500);
+    const { cut } = await stats();
+    await sleep(2000);
+    const after = (await stats()).cut;
+    actions.setHidden(false);
+    if (after !== cut) throw new Error(`${after - cut} cutouts`);
+    return Boolean(await until(async () => (await stats()).cut > after, 20));
+  });
+  await check('keeps drawing after the graphics driver restarts', () =>
+    onScreen(`(async () => {
+      const gl = document.querySelector('#chat canvas').getContext('webgl2');
+      const driver = gl.getExtension('WEBGL_lose_context');
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      driver.loseContext();
+      await wait(500);
+      driver.restoreContext();
+      await wait(1500);
+      return !gl.isContextLost() && Boolean(gl.getParameter(gl.CURRENT_PROGRAM));
+    })()`),
+  );
+  await check('comes back after the overlay page crashes', async () => {
+    const loaded = new Promise(r => state.overlay.webContents.once('did-finish-load', r));
+    state.overlay.webContents.forcefullyCrashRenderer();
+    await loaded;
+    await until(() => state.engine !== 'starting', 120);
+    return newPictures();
+  });
+  await picture(state.control, 'app.png');
+  if (onWindows) await check('captures a window, also after it was closed and opened again', separateWindow);
+}
+
+async function separateWindow() {
+  const script = `Add-Type -AssemblyName System.Windows.Forms
+    $f = New-Object Windows.Forms.Form; $f.Text = 'Smoke window'; $f.Width = 640; $f.Height = 400; $f.TopMost = $true
+    $t = New-Object Windows.Forms.Timer; $t.Interval = 60; $script:i = 0
+    $t.Add_Tick({ $script:i += 9; $f.BackColor = [Drawing.Color]::FromArgb(($script:i % 255), 90, 160) })
+    $t.Start(); [void]$f.ShowDialog()`;
+  const open = () => spawn('powershell.exe', ['-NoProfile', '-Command', script]);
+  let p = open();
+  try {
+    const w = await until(async () => (await ask('windows')).find(x => x.name === 'Smoke window'), 30);
+    if (!w) throw new Error('window not listed');
+    await ask('useWindow', w);
+    await newPictures();
+    p.kill();
+    await sleep(3000);
+    p = open();
+    await until(() => state.source.id !== w.id, 40);
+    if (state.source.id === w.id) throw new Error('the new window was not found');
+    return await newPictures();
+  } finally {
+    p.kill();
+  }
+}
 
 app
   .whenReady()
   .then(async () => {
-    const g = R.get,
-      ui = c => g().control.webContents.executeJavaScript(c);
-    await check('both windows open', () =>
-      until(
-        () =>
-          g().control &&
-          g().overlay &&
-          !g().control.webContents.isLoading() &&
-          !g().overlay.webContents.isLoading(),
-        30,
-      ),
-    );
-    await check('cutout engine starts', async () => {
-      const e = await until(() => g().engine !== 'starting' && g().engine, 120);
-      if (!/^(gpu|cpu)$/.test(e)) throw new Error(String(e));
-      return e;
-    });
-    await check('open windows can be listed', async () =>
-      Array.isArray(await ui(`ro.call('windows', { thumbs: true })`)),
-    );
-    await check('Plex settings line is added and removed cleanly', () => {
-      const f = path.join(dir, 'Plex', 'mpv.conf');
-      R.plex.enable();
-      const a = fs.readFileSync(f, 'utf8');
-      R.plex.disable();
-      const b = fs.readFileSync(f, 'utf8');
-      R.plex.enable();
-      return (
-        a.startsWith('input-ipc-server=reaction-overlay-plex') &&
-        a.includes('[demo]') &&
-        !b.includes('input-ipc-server') &&
-        b.includes('volume=50')
-      );
-    });
-    await check('video reader downloads and starts', async () => {
-      await R.film().tool();
-      return execFileSync(R.film().exe, ['-version']).toString().split('\n')[0].slice(0, 40);
-    });
-    const clip = path.join(dir, 'clip.mp4');
-    await check('video reader reads pictures at the right times', async () => {
-      execFileSync(R.film().exe, [
-        '-v',
-        'error',
-        '-f',
-        'lavfi',
-        '-i',
-        'testsrc2=s=1280x720:r=24',
-        '-t',
-        '12',
-        '-c:v',
-        'libx264',
-        '-preset',
-        'ultrafast',
-        '-pix_fmt',
-        'yuv420p',
-        clip,
-      ]);
-      await R.film().open({ path: clip, 'time-pos': 1 });
-      if (!R.film().state.ready) throw new Error(R.film().state.text);
-      const f = await R.film().frames('dense', 5, 6);
-      if (f.n < 23 || Math.abs(f.t[0] - 5) > 0.05) throw new Error(`${f.n} pictures from ${f.t[0]}`);
-      return `${f.n} pictures`;
-    });
-
-    // A stand-in for the player inside Plex, speaking the same language on the same pipe.
-    const heard = [],
-      pipe = win ? '\\\\.\\pipe\\reaction-overlay-plex' : '/tmp/reaction-overlay-plex';
-    if (!win) fs.rmSync(pipe, { force: true });
-    const fake = net
-      .createServer(s => {
-        s.setEncoding('utf8');
-        s.on('error', () => {});
-        s.on('data', d =>
-          heard.push(
-            ...d
-              .trim()
-              .split('\n')
-              .map(l => JSON.parse(l).command),
-          ),
-        );
-        const say = (name, data) => s.write(JSON.stringify({ event: 'property-change', name, data }) + '\n');
-        say('path', clip);
-        say('pause', false);
-        say('core-idle', false);
-        say('volume', 80);
-        say('time-pos', 3.5);
-      })
-      .listen(pipe);
-    await check('connects to Plex and sees it playing', async () => {
-      R.plex.start();
-      return until(() => R.plex.st.kind === 'mpv' && R.plex.st.playing && R.plex.st.pos === 3.5, 15);
-    });
-    await check('can jump and pause Plex', async () => {
-      R.plex.command('seek', 7.25);
-      R.plex.command('pause');
-      return until(
-        () =>
-          heard.some(c => c[0] === 'seek' && c[1] === 7.25 && c[2] === 'absolute+exact') &&
-          heard.some(c => c[0] === 'set_property' && c[1] === 'pause' && c[2] === true),
-        5,
-      );
-    });
-    await check('can read and set the Plex volume', async () => {
-      if (R.plex.st.vol !== 80) throw new Error('read ' + R.plex.st.vol);
-      await ui(`ro.call('plexVol', 35)`);
-      return until(() => heard.some(c => c[1] === 'volume' && c[2] === 35), 5);
-    });
-    await check('fine-tuning moves Plex and is remembered', async () => {
-      await ui(`ro.call('useWindow', { id: 'window:0:0', name: 'none' })`);
-      await ui(`ro.call('fine', .25)`);
-      const ok =
-        (await until(() => heard.some(c => c[0] === 'seek' && c[1] >= 3.75), 5)) &&
-        g().cfg.sync.trim === 0.25;
-      await ui(`ro.call('fine', -.25)`);
-      return ok && g().cfg.sync.trim === 0;
-    });
-    await check('each setup keeps its own layout', () => {
-      const first = g().cfg.setup,
-        x = g().cfg.place.face.x;
-      if (R.setup.new('Second').error || !R.setup.new('Second').error) throw new Error('making one');
-      g().cfg.place.face.x = 0.5;
-      R.setup.use(first);
-      if (g().cfg.place.face.x !== x) throw new Error('first one changed');
-      R.setup.use('Second');
-      if (g().cfg.place.face.x !== 0.5) throw new Error('second one lost');
-      R.setup.rename('Third');
-      R.setup.drop();
-      return R.setup.list().join() === first && g().cfg.place.face.x === x;
-    });
-    await check('shortcuts can be changed', () => {
-      if (
-        !R.pickKey({ id: 'sync', key: 'S' }).error ||
-        !R.pickKey({ id: 'sync', key: 'Control+Alt+H' }).error
-      )
-        throw new Error('took a bad one');
-      const r = R.pickKey({ id: 'sync', key: 'Control+Shift+F9' });
-      R.pickKey({ id: 'sync' });
-      if (r.error && !/Another app/.test(r.error)) throw new Error(r.error);
-      return true;
-    });
-    await check('moving things on the real screen', async () => {
-      R.setEditing(true);
-      const on = await until(
-        () =>
-          g().overlay.webContents.executeJavaScript(
-            `getComputedStyle(document.querySelector('#bar')).display === 'flex'`,
-          ),
-        10,
-      );
-      R.setEditing(false);
-      return (
-        on &&
-        until(
-          () =>
-            g().overlay.webContents.executeJavaScript(
-              `getComputedStyle(document.querySelector('#bar')).display === 'none'`,
-            ),
-          10,
-        )
-      );
-    });
-    fake.close();
-    if (win)
-      await check(
-        'Windows media controls answer',
-        () =>
-          new Promise((ok, no) => {
-            const p = spawn(
-              'powershell.exe',
-              [
-                '-NoProfile',
-                '-ExecutionPolicy',
-                'Bypass',
-                '-File',
-                path.join(__dirname, '../../src/plex-session.ps1'),
-              ],
-              { stdio: ['pipe', 'pipe', 'inherit'] },
-            );
-            let b = '';
-            const t = setTimeout(() => {
-              p.kill();
-              no(new Error('no answer'));
-            }, 30000);
-            p.stdout.on('data', d => {
-              b += d;
-              const l = b.split('\n')[0].trim();
-              if (!b.includes('\n')) return;
-              clearTimeout(t);
-              p.stdin.end();
-              const m = JSON.parse(l);
-              m.error ? no(new Error(m.error)) : ok(l);
-            });
-          }),
-      );
-
-    const http = require('http')
-      .createServer((q, s) => {
-        if (q.url !== '/v') {
-          s.setHeader('content-type', 'text/html');
-          return s.end(
-            '<title>Smoke reaction</title><body style="margin:0"><video src="/v" muted autoplay loop style="width:100vw"></video>',
-          );
-        }
-        const size = fs.statSync(clip).size,
-          m = /bytes=(\d+)-(\d*)/.exec(q.headers.range || ''),
-          a = m ? +m[1] : 0,
-          b = m && m[2] ? +m[2] : size - 1;
-        s.writeHead(m ? 206 : 200, {
-          'content-type': 'video/mp4',
-          'accept-ranges': 'bytes',
-          'content-length': b - a + 1,
-          ...(m ? { 'content-range': `bytes ${a}-${b}/${size}` } : {}),
-        });
-        fs.createReadStream(clip, { start: a, end: b })
-          .on('error', () => {})
-          .pipe(s);
-      })
-      .listen(0);
-    await until(() => http.address(), 5);
-    const seen = () =>
-      g().overlay.webContents.executeJavaScript(
-        `(() => { const v = document.querySelector('#v'), t = v.srcObject && v.srcObject.getVideoTracks()[0]; return JSON.stringify({ frames: stats.frames, cut: stats.cut, ms: Math.round(stats.ms), state: v.readyState, paused: v.paused, size: v.videoWidth + 'x' + v.videoHeight, time: v.currentTime, track: t && [t.readyState, t.muted, t.getSettings().width, t.getSettings().frameRate], page: document.visibilityState }); })()`,
-      );
-    const frames = async () => JSON.parse(await seen()).frames;
-    async function pictures(from) {
-      const ok = await until(async () => (await frames()) > from + 5, 30);
-      if (!ok) throw new Error((await seen()) + ' overlay visible: ' + g().overlay.isVisible());
-      return seen();
-    }
-    await check('captures a reaction opened as a link', async () => {
-      const n = await frames();
-      R.openPlayer(`http://localhost:${http.address().port}/`);
-      return pictures(n);
-    });
-    await check('plays and pauses that reaction', async () => {
-      await until(() => g().play && g().play.t > 0, 20);
-      const a = g().play;
-      await R.toggle();
-      const b = g().play;
-      if (!a || !b || a.paused === b.paused) throw new Error(JSON.stringify([a, b]));
-      await R.toggle();
-      return true;
-    });
-    await sleep(2000);
-    await shot(g().control, 'app.png');
-    if (win)
-      await check('captures a separate window', async () => {
-        const p = spawn('powershell.exe', [
-          '-NoProfile',
-          '-Command',
-          `Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Text = 'Smoke window'; $f.Width = 640; $f.Height = 400; $f.TopMost = $true; $t = New-Object Windows.Forms.Timer; $t.Interval = 60; $script:i = 0; $t.Add_Tick({ $script:i += 9; $f.BackColor = [Drawing.Color]::FromArgb(($script:i % 255), 90, 160) }); $t.Start(); [void]$f.ShowDialog()`,
-        ]);
-        try {
-          const w = await until(
-            async () => (await ui(`ro.call('windows')`)).find(x => x.name === 'Smoke window'),
-            30,
-          );
-          if (!w) throw new Error('window not listed');
-          const n = await frames();
-          await ui(`ro.call('useWindow', ${JSON.stringify(w)})`);
-          return await pictures(n);
-        } finally {
-          p.kill();
-        }
-      });
+    await windowsAndEngine();
+    await videoReader();
+    await plexChannel();
+    await controls();
+    if (onWindows) await check('Windows media controls answer', helperAnswers);
+    await reactions();
     await check('no errors on any page', () => {
-      const p = problems.filter(x => !/favicon|DevTools|ERR_ABORTED/.test(x));
-      if (p.length) throw new Error(p.join(' | '));
+      const real = problems.filter(x => !/favicon|DevTools|ERR_ABORTED/.test(x));
+      if (real.length) throw new Error(real.join(' | '));
       return true;
     });
     console.log(failed ? `${failed} failed` : 'All good');

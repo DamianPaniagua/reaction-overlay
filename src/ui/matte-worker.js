@@ -1,109 +1,100 @@
 // Finds the person in the picture. Runs apart from the drawing so the overlay stays smooth.
 import * as ort from './vendor/ort.webgpu.min.mjs';
-const N = 384;
-const REC = { r1i: [1, 16, 192, 192], r2i: [1, 20, 96, 96], r3i: [1, 40, 48, 48], r4i: [1, 64, 24, 24] };
-ort.env.wasm.wasmPaths = new URL('./vendor/', import.meta.url).href;
-ort.env.wasm.numThreads = self.crossOriginIsolated
-  ? Math.min(6, Math.max(1, (navigator.hardwareConcurrency || 4) >> 1))
-  : 1;
-ort.env.logLevel = 'error';
-const cv = new OffscreenCanvas(N, N),
-  cx = cv.getContext('2d', { willReadFrequently: true });
-let s,
-  gpu = false,
-  rec;
-const reset = () => {
-  rec = {};
-  for (const k in REC)
-    rec[k] = new ort.Tensor('float32', new Float32Array(REC[k].reduce((a, b) => a * b)), REC[k]);
-};
-const src = new Float32Array(3 * N * N),
-  P = N * N;
 
-async function run(rgba) {
-  for (let i = 0, j = 0; i < P; i++, j += 4) {
-    src[i] = rgba[j] / 255;
-    src[i + P] = rgba[j + 1] / 255;
-    src[i + 2 * P] = rgba[j + 2] / 255;
-  }
-  const o = await s.run({ src: new ort.Tensor('float32', src, [1, 3, N, N]), ...rec });
-  for (const k in rec) if (rec[k].location === 'gpu-buffer') rec[k].dispose();
-  rec = { r1i: o.r1o, r2i: o.r2o, r3i: o.r3o, r4i: o.r4o };
-  const a = o.pha.data,
-    out = new Uint8Array(P);
-  for (let i = 0; i < P; i++) out[i] = a[i] * 255;
-  return out;
+const N = 384; // the picture is this many pixels wide and high
+const PIXELS = N * N;
+// What the model remembers from one picture to the next: input name -> its size. The output is r1o and so on.
+const MEMORY = {
+  r1i: [1, 16, 192, 192],
+  r2i: [1, 20, 96, 96],
+  r3i: [1, 40, 48, 48],
+  r4i: [1, 64, 24, 24],
+};
+const outputOf = name => name.replace('i', 'o');
+const here = file => new URL(file, import.meta.url);
+
+ort.env.wasm.wasmPaths = here('./vendor/').href;
+const cores = navigator.hardwareConcurrency || 4;
+ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(6, Math.max(1, cores >> 1)) : 1;
+ort.env.logLevel = 'error';
+
+const canvas = new OffscreenCanvas(N, N).getContext('2d', { willReadFrequently: true });
+const input = new Float32Array(3 * PIXELS);
+let session = null;
+let memory = {};
+
+function forget() {
+  for (const m of Object.values(memory)) m.dispose();
+  memory = {};
+  for (const [name, size] of Object.entries(MEMORY))
+    memory[name] = new ort.Tensor('float32', new Float32Array(size.reduce((a, b) => a * b)), size);
 }
-async function boot(ep) {
-  const gpuOut = Object.fromEntries(['r1o', 'r2o', 'r3o', 'r4o'].map(k => [k, 'gpu-buffer']));
-  s = await ort.InferenceSession.create(new URL('./models/matte.onnx', import.meta.url).href, {
-    executionProviders: [ep],
+
+// rgba: one picture. Gives how much each pixel belongs to the person, 0 to 255.
+async function cutout(rgba) {
+  for (let i = 0, j = 0; i < PIXELS; i++, j += 4) {
+    input[i] = rgba[j] / 255;
+    input[i + PIXELS] = rgba[j + 1] / 255;
+    input[i + 2 * PIXELS] = rgba[j + 2] / 255;
+  }
+  const out = await session.run({ src: new ort.Tensor('float32', input, [1, 3, N, N]), ...memory });
+  for (const name of Object.keys(MEMORY)) {
+    memory[name].dispose();
+    memory[name] = out[outputOf(name)];
+  }
+  const person = out.pha.data;
+  const mask = new Uint8Array(PIXELS);
+  for (let i = 0; i < PIXELS; i++) mask[i] = person[i] * 255;
+  return mask;
+}
+
+async function start(engine) {
+  const onCard = Object.fromEntries(Object.keys(MEMORY).map(n => [outputOf(n), 'gpu-buffer']));
+  await session?.release();
+  session = await ort.InferenceSession.create(here('./models/matte.onnx').href, {
+    executionProviders: [engine],
     graphOptimizationLevel: 'all',
-    ...(ep === 'webgpu' ? { preferredOutputLocation: { ...gpuOut, pha: 'cpu' } } : {}),
+    ...(engine === 'webgpu' ? { preferredOutputLocation: { ...onCard, pha: 'cpu' } } : {}),
   });
-  gpu = ep === 'webgpu';
-  reset();
+  forget();
   // Self-check: a drawn test figure with a known answer. A graphics driver that gets it wrong is not used.
-  const chk = new Uint8Array(
-    await (await fetch(new URL('./models/selfcheck.bin', import.meta.url))).arrayBuffer(),
-  );
-  const got = await run(chk.subarray(0, P * 4));
-  let off = 0;
-  for (let i = 0; i < P; i++) off += Math.abs(got[i] - chk[P * 4 + i]);
-  if (off / P > 8) throw new Error('self-check was off by ' + (off / P).toFixed(1));
-  reset();
+  const check = new Uint8Array(await (await fetch(here('./models/selfcheck.bin'))).arrayBuffer());
+  const picture = check.subarray(0, PIXELS * 4);
+  const answer = check.subarray(PIXELS * 4);
+  const got = await cutout(picture);
+  const off = got.reduce((sum, v, i) => sum + Math.abs(v - answer[i]), 0) / PIXELS;
+  if (off > 8) throw new Error('self-check was off by ' + off.toFixed(1));
+  forget();
 }
-const ready = (async () => {
-  let why = '';
+
+async function startBest() {
   try {
-    const ad = navigator.gpu && (await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }));
-    if (
-      !ad ||
-      ((ad.info?.isFallbackAdapter || ad.isFallbackAdapter) &&
-        !new URL(import.meta.url).searchParams.has('test'))
-    )
-      throw new Error('no graphics card access');
-    await boot('webgpu');
+    const card = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
+    if (!card || card.info?.isFallbackAdapter) throw new Error('no graphics card access');
+    await start('webgpu');
+    postMessage({ ready: 'gpu' });
   } catch (e) {
-    why = String(e.message || e);
-    await boot('wasm');
+    await start('wasm');
+    postMessage({ ready: 'cpu', why: e.message });
   }
-  postMessage({ ready: gpu ? 'gpu' : 'cpu', why });
-})().catch(e => {
-  postMessage({ failed: String(e.message || e) });
+}
+const ready = startBest().catch(e => {
+  postMessage({ failed: e.message });
   throw e;
 });
 
-onmessage = async ({ data }) => {
-  if (data.reset) {
-    await ready;
-    reset();
-    return;
-  }
-  const { frame, c, id } = data;
+onmessage = async ({ data: { reset, frame, c, id } }) => {
   try {
     await ready;
-    cx.drawImage(
-      frame,
-      c.x * frame.displayWidth,
-      c.y * frame.displayHeight,
-      c.w * frame.displayWidth,
-      c.h * frame.displayHeight,
-      0,
-      0,
-      N,
-      N,
-    );
-    frame.close();
-    const t = performance.now();
-    const mask = await run(cx.getImageData(0, 0, N, N).data);
-    postMessage({ id, mask, ms: performance.now() - t }, [mask.buffer]);
+    if (reset) return forget();
+    const [w, h] = [frame.displayWidth, frame.displayHeight];
+    canvas.drawImage(frame, c.x * w, c.y * h, c.w * w, c.h * h, 0, 0, N, N);
+    const began = performance.now();
+    const mask = await cutout(canvas.getImageData(0, 0, N, N).data);
+    postMessage({ id, mask, ms: performance.now() - began }, [mask.buffer]);
   } catch (e) {
-    try {
-      frame.close();
-    } catch {
-      /* closed */
-    }
-    postMessage({ id, err: String(e.message || e) });
+    if (!reset) postMessage({ id, err: e.message });
+  } finally {
+    frame?.close();
   }
 };

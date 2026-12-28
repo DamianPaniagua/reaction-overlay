@@ -70,6 +70,7 @@ These work while Plex or a game is full screen. Change any of them in **Settings
 - **It cannot find the scene.** Check that Plex has the same episode and that the Movie box fits the movie in the reaction.
 - **The overlay is not on top of Plex.** Open Settings and choose the screen Plex plays on.
 - **A link will not play or sign in.** Play it in your browser and pick that window instead.
+- **You closed the reaction window.** Open the same page again and the app picks it up by itself.
 
 Still stuck? Open Settings, press **Copy details**, and [open an issue](https://github.com/DamianPaniagua/reaction-overlay/issues/new/choose).
 </details>
@@ -106,7 +107,14 @@ npm install
 npm start
 ```
 
-`npm test` checks the sync, `npm run smoke` starts the real app and checks each part, and `npm run dist` makes the installer on Windows.
+| Command | What it does |
+| --- | --- |
+| `npm test` | Checks the sync, the settings and the Plex connection |
+| `npm run smoke` | Starts the real app and checks each part |
+| `npm run lint` | Checks the code style. `npm run format` fixes it |
+| `npm run dist` | Makes the installer, on Windows |
+
+The main program is in `src`, one file for each job, and starts in `src/main.js`. The two pages are in `src/ui`: `control.js` is the app window, `overlay.js` is what floats over Plex, and `sync.js` decides what to move.
 
 ## Credits
 

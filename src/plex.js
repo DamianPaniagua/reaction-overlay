@@ -1,320 +1,251 @@
 'use strict';
-// Talks to Plex two ways. Best: the control channel of mpv, the player inside Plex (exact position and seeking).
-// Otherwise: the media controls Windows itself offers (play and pause, sometimes seeking).
-const net = require('net'),
-  fs = require('fs'),
-  path = require('path');
+// Talks to Plex two ways. Best: the control channel of mpv, the player inside Plex, with the exact position
+// and exact jumps. Otherwise: the media controls Windows itself offers, play and pause and sometimes jumps.
 const { spawn } = require('child_process');
-const { EventEmitter } = require('events');
 const crypto = require('crypto');
-const win = process.platform === 'win32';
-const NAME = 'reaction-overlay-plex';
-const LINE = `input-ipc-server=${NAME}`;
-const pipe = n => (win ? (/^\\\\/.test(n) ? n : `\\\\.\\pipe\\${n}`) : `/tmp/${n}`);
-const folders = () => {
-  const b = process.env.LOCALAPPDATA || process.env.RO_TEST_LOCAL;
-  return b ? ['Plex', 'Plex HTPC'].map(d => path.join(b, d)).filter(d => fs.existsSync(d)) : [];
-};
-const channel = txt => {
-  const m = txt.match(/^[ \t]*input-ipc-server[ \t]*=[ \t]*"?([^"\r\n#]+?)"?[ \t]*(?:#.*)?$/m);
-  return m && m[1];
-};
-const read = f => {
-  try {
-    return fs.readFileSync(f, 'utf8');
-  } catch {
-    return '';
-  }
+const { EventEmitter } = require('events');
+const net = require('net');
+const path = require('path');
+const conf = require('./plex-conf');
+
+const onWindows = process.platform === 'win32';
+const HELPER = path.join(__dirname, 'plex-session.ps1').replace('app.asar', 'app.asar.unpacked');
+const WATCHED = [
+  'time-pos',
+  'pause',
+  'core-idle',
+  'speed',
+  'http-header-fields',
+  'user-agent',
+  'stream-open-filename',
+  'video-params/gamma',
+  'audio-out-params/format',
+  'path',
+  'volume',
+];
+const NOTHING = {
+  kind: null, // 'mpv', 'windows' or null
+  playing: false,
+  paused: false,
+  pos: null, // seconds into the film, as it was `at` that moment
+  at: 0,
+  canSeek: false,
+  speed: 1,
+  file: null, // changes when another file plays
+  vol: null,
 };
 
+const seconds = () => Date.now() / 1000;
+const between = (x, low, high) => Math.min(high, Math.max(low, x));
+const address = name => {
+  if (!onWindows) return `/tmp/${name}`;
+  return name.startsWith('\\\\') ? name : `\\\\.\\pipe\\${name}`;
+};
+
+// Calls `use` with each line of JSON a stream sends.
+function readLines(stream, use) {
+  let rest = '';
+  stream.setEncoding('utf8');
+  stream.on('data', d => {
+    const lines = (rest + d).split('\n');
+    rest = lines.pop();
+    for (const line of lines) {
+      let message;
+      try {
+        message = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      use(message);
+    }
+  });
+}
+
+// Events: 'state' when anything in `st` changes, 'file' with mpv's own values when another file plays.
 class Plex extends EventEmitter {
   constructor() {
     super();
-    this.st = this.none();
-    this.sock = null;
+    this.st = NOTHING;
+    this.v = {}; // mpv's own values, by name
+    this.socket = null;
     this.helper = null;
-    this.on_ = false;
-    this.v = {};
+    this.running = false;
+    this.opened = null; // the file that was announced last
   }
-  none() {
-    return {
-      kind: null,
-      playing: false,
-      paused: false,
-      pos: null,
-      at: 0,
-      canSeek: false,
-      speed: 1,
-      file: null,
-      vol: null,
-    };
-  }
-  set(p) {
-    const j = JSON.stringify(this.st);
-    this.st = { ...this.st, ...p };
-    if (JSON.stringify(this.st) !== j) this.emit('state', this.st);
+  set(changes) {
+    const next = { ...this.st, ...changes };
+    if (Object.keys(next).every(k => next[k] === this.st[k])) return;
+    this.st = next;
+    this.emit('state', this.st);
   }
 
-  /* one line in Plex's own mpv.conf; the original is kept beside it */
   setup() {
-    const d = folders();
-    return { found: d.length > 0, on: d.length > 0 && d.every(x => channel(read(path.join(x, 'mpv.conf')))) };
+    return conf.setup();
   }
   enable() {
-    const d = folders();
-    if (!d.length)
-      return {
-        error: 'The Plex app was not found on this PC. Precise control needs Plex for Windows or Plex HTPC.',
-      };
-    for (const x of d) {
-      const f = path.join(x, 'mpv.conf'),
-        old = read(f);
-      if (channel(old)) continue;
-      if (fs.existsSync(f)) fs.copyFileSync(f, f + '.before-reaction-overlay');
-      // Options after a [profile] header belong to that profile, so ours goes first.
-      fs.writeFileSync(f, `${LINE}\r\n${old}`);
-    }
-    return { ok: true };
+    return conf.enable();
   }
   disable() {
-    for (const x of folders()) {
-      const f = path.join(x, 'mpv.conf'),
-        old = read(f);
-      if (!old.includes(LINE)) continue;
-      const left = old
-        .split(/\r?\n/)
-        .filter(l => l.trim() !== LINE)
-        .join('\r\n');
-      if (left.trim()) fs.writeFileSync(f, left);
-      else fs.unlinkSync(f);
-    }
-    return { ok: true };
+    return conf.disable();
   }
 
   // quiet: only wait for the good connection, leave Windows' own controls alone
-  start(quiet) {
-    this.quiet = !!quiet;
-    if (this.on_) return;
-    this.on_ = true;
-    this.dial();
-    this.timer = setInterval(() => {
-      if (!this.sock) this.dial();
-    }, 2000);
+  start(quiet = false) {
+    this.quiet = quiet;
+    if (this.running) return;
+    this.running = true;
+    this.connect();
+    this.timer = setInterval(() => this.connect(), 2000);
   }
   stop() {
-    this.on_ = false;
-    if (this.sock && this.st.speed !== 1) this.mpv('set_property', 'speed', 1);
+    this.running = false;
     clearInterval(this.timer);
-    if (this.sock) this.sock.end();
-    this.sock = null;
-    this.killHelper();
-    this.set(this.none());
+    if (this.st.speed !== 1) this.command('speed', 1);
+    this.socket?.end();
+    this.socket = null;
+    this.stopHelper();
+    this.set(NOTHING);
   }
 
-  dial() {
-    if (this.dialing) return;
-    this.dialing = true;
-    const names = [
-      ...new Set([
-        ...folders()
-          .map(d => channel(read(path.join(d, 'mpv.conf'))))
-          .filter(Boolean),
-        NAME,
-      ]),
-    ];
+  /* ---- mpv ---- */
+  connect() {
+    if (this.connecting || this.socket) return;
+    this.connecting = true;
+    const names = conf.channels();
     const next = () => {
-      const n = names.shift();
-      if (!n) {
-        this.dialing = false;
-        if (this.on_ && !this.sock && !this.quiet) this.startHelper();
+      const name = names.shift();
+      if (!name) {
+        this.connecting = false;
+        if (this.running && !this.quiet) this.startHelper();
         return;
       }
-      const s = net.connect(pipe(n));
-      s.setEncoding('utf8');
-      s.once('error', () => {
+      const s = net.connect(address(name));
+      const failed = () => {
         s.destroy();
         next();
-      });
+      };
+      s.once('error', failed);
       s.once('connect', () => {
-        this.dialing = false;
-        if (!this.on_) return s.destroy();
-        this.useMpv(s);
+        this.connecting = false;
+        s.off('error', failed);
+        s.on('error', () => {}); // 'close' follows
+        if (this.running) this.useSocket(s);
+        else s.destroy();
       });
     };
     next();
   }
-  useMpv(s) {
-    this.sock = s;
-    this.killHelper();
-    let buf = '';
-    const v = (this.v = {});
-    s.removeAllListeners('error');
-    s.on('error', () => {});
+  useSocket(s) {
+    this.socket = s;
+    this.stopHelper();
+    this.v = {};
+    readLines(s, m => {
+      if (this.socket === s && m.event === 'property-change') this.heard(m.name, m.data);
+    });
     s.on('close', () => {
-      if (this.sock === s) {
-        this.sock = null;
-        this.v = {};
-        this.set(this.none());
-        this.emit('file', this.v);
-      }
+      if (this.socket !== s) return;
+      this.socket = null;
+      this.v = {};
+      this.set(NOTHING);
+      this.announce(null);
     });
-    s.on('data', d => {
-      buf += d;
-      let i;
-      while ((i = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, i);
-        buf = buf.slice(i + 1);
-        let m;
-        try {
-          m = JSON.parse(line);
-        } catch {
-          continue;
-        }
-        if (m.event !== 'property-change') continue;
-        v[m.name] = m.data;
-        const has = v['time-pos'] != null;
-        const p = {
-          kind: 'mpv',
-          playing: has && v['core-idle'] === false,
-          paused: !!v.pause,
-          canSeek: has,
-          canSpeed: !/spdif/.test(v['audio-out-params/format'] || ''),
-          speed: v.speed || 1,
-          vol: typeof v.volume === 'number' ? Math.round(v.volume) : null,
-          file: v.path ? crypto.createHash('sha1').update(v.path).digest('hex').slice(0, 10) : null,
-          idle: !has,
-        };
-        if (has && v.path !== this.told) {
-          this.told = v.path;
-          setTimeout(() => this.emit('file', this.v), 300);
-        }
-        if (m.name === 'path' && !v.path) {
-          this.told = null;
-          this.emit('file', this.v);
-        }
-        if (m.name === 'time-pos' || p.playing !== this.st.playing) {
-          p.pos = v['time-pos'] ?? null;
-          p.at = Date.now() / 1000;
-        }
-        this.set(p);
-      }
-    });
-    [
-      'time-pos',
-      'pause',
-      'core-idle',
-      'speed',
-      'http-header-fields',
-      'user-agent',
-      'stream-open-filename',
-      'video-params/gamma',
-      'audio-out-params/format',
-      'path',
-      'volume',
-    ].forEach((n, i) => this.mpv('observe_property', i + 1, n));
+    WATCHED.forEach((name, i) => this.tell('observe_property', i + 1, name));
   }
-  mpv(...command) {
-    if (this.sock) this.sock.write(JSON.stringify({ command }) + '\n');
+  tell(...command) {
+    this.socket?.write(JSON.stringify({ command }) + '\n');
+  }
+  heard(name, value) {
+    const v = this.v;
+    v[name] = value;
+    if (name === 'path')
+      this.file = value ? crypto.createHash('sha1').update(value).digest('hex').slice(0, 10) : null;
+    const loaded = v['time-pos'] != null;
+    const now = {
+      kind: 'mpv',
+      playing: loaded && v['core-idle'] === false,
+      paused: Boolean(v.pause),
+      canSeek: loaded,
+      canSpeed: !/spdif/.test(v['audio-out-params/format'] || ''),
+      speed: v.speed || 1,
+      vol: typeof v.volume === 'number' ? Math.round(v.volume) : null,
+      file: v.path ? this.file : null,
+      idle: !loaded,
+    };
+    if (name === 'time-pos' || now.playing !== this.st.playing) {
+      now.pos = v['time-pos'] ?? null;
+      now.at = seconds();
+    }
+    this.set(now);
+    if (loaded && v.path) this.announce(v.path);
+    else if (name === 'path' && !value) this.announce(null);
+  }
+  // Another file, or none. Its other values follow within a moment, so wait for them.
+  announce(file) {
+    if (file === this.opened) return;
+    this.opened = file;
+    clearTimeout(this.announcing);
+    this.announcing = setTimeout(() => this.emit('file', this.v), file ? 300 : 0);
   }
 
+  /* ---- Windows' own controls ---- */
   startHelper() {
-    if (this.helper || !win) return;
-    const h = (this.helper = spawn(
-      'powershell.exe',
-      [
-        '-NoProfile',
-        '-ExecutionPolicy',
-        'Bypass',
-        '-File',
-        path.join(__dirname, 'plex-session.ps1').replace('app.asar', 'app.asar.unpacked'),
-      ],
-      { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] },
-    ));
-    let buf = '';
-    h.stdout.setEncoding('utf8');
+    if (this.helper || !onWindows || Date.now() < (this.helperAfter || 0)) return;
+    const h = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', HELPER], {
+      windowsHide: true,
+    });
+    this.helper = h;
     h.stdin.on('error', () => {});
     h.stderr.on('data', d => console.error('helper', String(d).slice(0, 300)));
-    h.stdout.on('data', d => {
-      buf += d;
-      let i;
-      while ((i = buf.indexOf('\n')) >= 0) {
-        const l = buf.slice(0, i).trim();
-        buf = buf.slice(i + 1);
-        if (this.sock || this.helper !== h) continue;
-        let m;
-        try {
-          m = JSON.parse(l);
-        } catch {
-          continue;
-        }
-        if (m.error) {
-          this.helperError = m.error;
-          continue;
-        }
-        if (!m.found) {
-          if (this.st.kind) this.set(this.none());
-          continue;
-        }
-        const now = Date.now() / 1000,
-          o = this.st,
-          pos = m.canSeek ? m.pos : null;
-        const jumped =
-          o.kind === 'windows' &&
-          o.pos != null &&
-          pos != null &&
-          Math.abs(pos - (o.pos + (o.playing ? now - o.at : 0))) > 2.5;
-        this.set({
-          kind: 'windows',
-          playing: m.status === 4,
-          paused: m.status === 5,
-          canSeek: !!m.canSeek,
-          pos,
-          at: now,
-          speed: 1,
-          file: m.title || null,
-          idle: false,
-          jumped,
-        });
-      }
+    readLines(h.stdout, m => {
+      if (!this.socket && this.helper === h) this.helperSaid(m);
     });
-    h.on('error', () => {
-      if (this.helper === h) this.helper = null;
-    });
-    h.on('exit', () => {
-      if (this.helper === h) {
-        this.helper = null;
-        if (this.st.kind === 'windows') this.set(this.none());
-      }
+    const ended = () => {
+      if (this.helper !== h) return;
+      this.helper = null;
+      this.helperAfter = Date.now() + 30000; // it does not work here, so do not start it over and over
+      if (this.st.kind === 'windows') this.set(NOTHING);
+    };
+    h.on('error', ended);
+    h.on('exit', ended);
+  }
+  helperSaid(m) {
+    if (m.error) return console.error('helper', m.error);
+    if (!m.found) return this.set(NOTHING);
+    const { kind, pos: last, playing, at } = this.st;
+    const now = seconds();
+    const pos = m.canSeek ? m.pos : null;
+    const expected = last + (playing ? now - at : 0);
+    this.set({
+      kind: 'windows',
+      playing: m.status === 4,
+      paused: m.status === 5,
+      canSeek: Boolean(m.canSeek),
+      pos,
+      at: now,
+      speed: 1,
+      idle: false,
+      jumped: kind === 'windows' && last != null && pos != null && Math.abs(pos - expected) > 2.5,
     });
   }
-  killHelper() {
+  stopHelper() {
     const h = this.helper;
     this.helper = null;
-    if (h) {
-      try {
-        h.stdin.end();
-      } catch {
-        /* gone */
-      }
-      setTimeout(() => {
-        try {
-          h.kill();
-        } catch {
-          /* gone */
-        }
-      }, 500);
-    }
+    if (!h) return;
+    h.stdin.end();
+    setTimeout(() => h.kill(), 500);
   }
 
-  command(c, a) {
-    if (this.sock) {
-      if (c === 'seek') this.mpv('seek', Number(a), 'absolute+exact');
-      else if (c === 'vol') this.mpv('set_property', 'volume', Math.min(100, Math.max(0, Number(a) || 0)));
-      else if (c === 'speed')
-        this.mpv('set_property', 'speed', Math.min(1.06, Math.max(0.94, Number(a) || 1)));
-      else this.mpv('set_property', 'pause', c === 'pause');
-    } else if (!['speed', 'vol'].includes(c) && this.helper && this.helper.stdin.writable)
-      this.helper.stdin.write(`${c}${c === 'seek' ? ' ' + Number(a).toFixed(3) : ''}\n`);
+  // seek (to a second), pause, play, speed (a touch faster or slower) and vol (0 to 100)
+  command(what, value) {
+    const n = Number(value) || 0;
+    if (this.socket) {
+      if (what === 'seek') this.tell('seek', n, 'absolute+exact');
+      else if (what === 'vol') this.tell('set_property', 'volume', between(n, 0, 100));
+      else if (what === 'speed') this.tell('set_property', 'speed', between(n || 1, 0.94, 1.06));
+      else this.tell('set_property', 'pause', what === 'pause');
+    } else if (this.helper && ['seek', 'pause', 'play'].includes(what))
+      this.helper.stdin.write(what === 'seek' ? `seek ${n.toFixed(3)}\n` : `${what}\n`);
   }
 }
+
 module.exports = { Plex };
