@@ -7,6 +7,7 @@ const { checkUpdate } = require('./updates');
 const windows = require('./windows');
 const capture = require('./capture');
 const player = require('./player');
+const boxes = require('./find-boxes');
 const sync = require('./plex-sync');
 
 let settings;
@@ -32,6 +33,7 @@ const publicState = () => ({
   editing: state.editing,
   hidden: state.hidden,
   engine: state.engine,
+  boxes: state.boxes,
   newVersion: settings.cfg.updates ? state.newVersion : null,
   sync: sync.summary(),
   displays: displays(),
@@ -39,6 +41,7 @@ const publicState = () => ({
 
 function set(patch) {
   settings.patch(patch);
+  if (patch.crop) boxes.moved();
   if (patch.theme) windows.useTheme();
   if ('displayId' in patch) {
     windows.placeOverlay();
@@ -63,6 +66,7 @@ function useWindow({ id, name }) {
   state.source = { kind: 'window', id: String(id), name: String(name) };
   state.play = null;
   state.nudged = 0;
+  boxes.newReaction();
   capture.startReaction();
   push();
 }
@@ -85,7 +89,12 @@ const HANDLERS = {
 
   // settings
   set,
-  resetCrop: () => reset('crop'),
+  resetCrop: () => {
+    boxes.moved();
+    reset('crop');
+  },
+  findBoxes: on => (on ? boxes.look() : boxes.stop()),
+  undoBoxes: boxes.undo,
   resetPlace: id => reset('place', id),
   setup,
   key: change => shortcuts.change(change),
@@ -120,6 +129,8 @@ const HANDLERS = {
 
   // the overlay page
   hover: over => windows.catchClicks(state.editing && over),
+  captured: boxes.pictureIsThere,
+  boxesFound: boxes.found,
   captureLost: capture.reactionLost,
   engine: status => {
     state.engine = String(status);

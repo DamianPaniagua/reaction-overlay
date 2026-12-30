@@ -165,6 +165,12 @@ nav {
   font-weight: 600;
   white-space: nowrap;
 }
+.cap .btn {
+  flex: none;
+}
+#findtext {
+  margin-left: auto;
+}
 .cap span {
   color: var(--label-3);
   font-size: 12px;

@@ -2,6 +2,7 @@
 import { live, video, stats, pace, encode } from './live.js';
 import { Panel, PLAIN, PERSON, CHAT } from './panel.js';
 import { Cutout } from './cutout.js';
+import { showToFinder } from './box-link.js';
 import { configure, onReaction } from './sync-link.js';
 import { drawBar, dragging, setupArranging, showEditing } from './arrange.js';
 
@@ -36,6 +37,7 @@ function onFrame(now) {
   if (!live.state || !live.stream || !video.videoWidth) return;
   stats.frames++;
   onReaction();
+  showToFinder();
   const s = `${video.videoWidth} ${video.videoHeight}`;
   if (s !== size) {
     size = s;
@@ -109,6 +111,7 @@ window.startCapture = async player => {
     cutout.reset();
     layout();
     configure();
+    ro.call('captured');
   } catch (e) {
     ro.call('note', `Could not grab that picture (${e.message || e.name}). Pick the source again.`);
   }

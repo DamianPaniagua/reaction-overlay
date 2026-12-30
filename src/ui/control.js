@@ -63,6 +63,18 @@ function drawStatus({ engine, hidden, editing }) {
   $('#screen').classList.toggle('off', hidden);
 }
 
+/* ---- finding the boxes ---- */
+$('#find').onclick = () => ro.call('findBoxes', !app.state.boxes.looking);
+$('#undo').onclick = () => ro.call('undoBoxes');
+function drawFinding({ boxes: { looking, patient, text: found, undo } }) {
+  const busy = patient
+    ? 'Finding the boxes once the movie plays'
+    : 'Finding the boxes. Keep the movie playing';
+  text($('#findtext'), looking ? busy : found || 'Drag the boxes to fit');
+  text($('#find'), looking ? 'Stop' : 'Find the boxes');
+  $('#undo').hidden = !undo;
+}
+
 /* ---- where the reaction comes from ---- */
 let drawnSource = '';
 function drawSource({ source }) {
@@ -92,6 +104,7 @@ function draw(state) {
   drawSource(state);
   drawLook(state);
   drawStatus(state);
+  drawFinding(state);
   drawPlayback(state.play);
   drawSync(state);
   drawSettings(state);

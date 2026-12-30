@@ -18,6 +18,7 @@ const state = {
   syncMsg: { phase: 'off', text: '' },
   syncStats: null,
   plexSeen: false,
+  boxes: { looking: false, text: '', undo: false }, // finding the boxes
   newVersion: null, // a version that is newer than this one
 };
 

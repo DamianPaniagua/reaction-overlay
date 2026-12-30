@@ -17,6 +17,7 @@ const { Shortcuts } = require('./shortcuts');
 const windows = require('./windows');
 const capture = require('./capture');
 const player = require('./player');
+const boxes = require('./find-boxes');
 const sync = require('./plex-sync');
 const { makeTray, drawTray } = require('./tray');
 const { listen, publicState } = require('./messages');
@@ -135,7 +136,7 @@ app.whenReady().then(() => {
   settings = new Settings(path.join(app.getPath('userData'), 'settings.json'));
   const undamaged = settings.load();
   shortcuts = new Shortcuts(SHORTCUTS, settings);
-  for (const part of [windows, capture, player, sync]) part.init(settings);
+  for (const part of [windows, capture, player, boxes, sync]) part.init(settings);
   listen({ settings, shortcuts, actions });
   events.on('change', () => {
     const s = publicState();

@@ -4,6 +4,7 @@ const { BrowserWindow, screen, session } = require('electron');
 const { state, alive, send, toast, note, push } = require('./state');
 const { ICON } = require('./windows');
 const capture = require('./capture');
+const boxes = require('./find-boxes');
 
 const PARTITION = 'persist:player';
 const isWeb = u => {
@@ -91,6 +92,7 @@ function use({ restart = false } = {}) {
   if (state.source?.kind === 'player' && !restart) return state.player.show();
   state.source = { kind: 'player' };
   state.nudged = 0;
+  boxes.newReaction();
   state.player.show();
   capture.startReaction();
   push();
