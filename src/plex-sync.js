@@ -85,7 +85,7 @@ function command({ c, a }) {
 }
 // Pictures out of the file Plex is playing, never more than 700 seconds at once.
 function pictures({ kind, from, to }) {
-  if (!['keys', 'dense', 'fps'].includes(kind) || !Number.isFinite(from) || !Number.isFinite(to))
+  if (!['keys', 'light', 'dense', 'fps'].includes(kind) || !Number.isFinite(from) || !Number.isFinite(to))
     return { n: 0, err: 'not a part of the film' };
   return film.frames(kind, from, Math.min(to, from + 700));
 }

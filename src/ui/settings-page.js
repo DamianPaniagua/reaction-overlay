@@ -34,7 +34,6 @@ plexWindow.onfocus = async () => {
   listWindows((await ro.call('windows')).map(w => w.name));
 };
 plexWindow.onchange = e => set({ sync: { win: e.target.value } });
-$('#severy').onchange = e => set({ sync: { every: +e.target.value } });
 $('#trim0').onclick = () => ro.call('fine', -app.state.cfg.sync.trim);
 $('#disp').onchange = e => set({ displayId: +e.target.value });
 for (const b of $$('[data-theme-pick]')) b.onclick = () => set({ theme: b.dataset.themePick });
@@ -179,9 +178,8 @@ export function drawSettings({ cfg, keys, displays, version, newVersion, recordF
   }
   $('#disp').value = display().id;
 
-  const { every, trim, win } = cfg.sync;
+  const { trim, win } = cfg.sync;
   const tuned = Math.abs(trim) >= 0.01;
-  $('#severy').value = every;
   text($('#trim2'), tuned ? 'Plex ' + signed(trim) : 'None');
   $('#trim0').disabled = !tuned;
   if (plexWindow.value !== win) listWindows();

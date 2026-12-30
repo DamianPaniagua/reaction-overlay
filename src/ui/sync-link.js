@@ -64,9 +64,9 @@ async function heard(m) {
 export function configure() {
   if (!worker || !live.state) return;
   const { crop, sync } = live.state.cfg;
-  const { auto, every, trim } = sync;
+  const { auto, trim } = sync;
   const source = live.stream && live.state.source ? live.state.source.kind : null;
-  const cfg = { box: JSON.stringify(crop.film), auto, every, trim, source };
+  const cfg = { box: JSON.stringify(crop.film), auto, trim, source };
   const text = JSON.stringify(cfg);
   if (text === sentConfig) return;
   sentConfig = text;
@@ -89,7 +89,8 @@ export function onReaction() {
 }
 
 /* ---- the Plex window ---- */
-// Once the app reads the file itself, the window is only needed for the small picture in the app.
+// Once the app reads the file itself, a few pictures a second are enough: for the small picture in the app and
+// to see at a glance whether both still show the same.
 const watching = () => !filmState?.ready;
 function tunePlex() {
   const track = plexStream?.getVideoTracks()[0];
@@ -114,7 +115,7 @@ function onPlex() {
   if (!plexStream || !plexVideo.videoWidth) return;
   const t = seconds();
   showPlex(t);
-  if (!worker || !watching() || t - plexAt < 0.02) return;
+  if (!worker || t - plexAt < (watching() ? 0.02 : 0.15)) return;
   plexAt = t;
   const p = grabPlex(plexVideo, WHOLE);
   worker.postMessage({ p, t }, [p.buffer]);

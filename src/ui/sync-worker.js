@@ -34,11 +34,11 @@ onmessage = ({ data: m }) => {
     sync.time = now();
     sync.now();
   } else if (m.cfg) {
-    const { box, auto, every, trim, source } = m.cfg;
+    const { box, auto, trim, source } = m.cfg;
     sync.setBox(box);
     sync.trim = trim;
     sync.setSource(source);
-    sync.setAuto(auto, every);
+    sync.setAuto(auto);
   }
 };
 setInterval(() => sync.tick(now()), 40);

@@ -157,7 +157,8 @@ class Film extends EventEmitter {
 
   /* ---- reading pictures ---- */
   // No pictures and no error means there is nothing there, past the end for example.
-  // kind: 'keys' only the pictures that are quick to read, 'fps' two a second, 'dense' every one.
+  // kind: 'keys' only the pictures that are quick to read, 'fps' two a second, 'dense' every one,
+  // 'light' about half of them, for much less work.
   frames(kind, from, to) {
     if (!this.source) return Promise.resolve({ n: 0, err: 'nothing open' });
     const { url, headers, agent } = this.source;
@@ -166,6 +167,8 @@ class Film extends EventEmitter {
     const args = [
       ...['-hide_banner', '-nostdin', '-threads', '4'],
       ...(kind === 'keys' ? ['-skip_frame', 'nokey'] : []),
+      ...(kind === 'light' ? ['-skip_frame', 'noref'] : []),
+      ...['-skip_loop_filter', 'all'], // it smooths details that are gone at this size
       ...(web && headers.length ? ['-headers', headers.join('\r\n') + '\r\n'] : []),
       ...(web && agent ? ['-user_agent', agent] : []),
       ...(web ? ['-rw_timeout', '15000000'] : []),

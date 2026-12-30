@@ -7,14 +7,20 @@ import { Track, Motion, toTrack } from './track.js';
 import { match, stuck, locate, fitBox } from './match.js';
 
 const REACH = [130, 300, 480]; // how far to look for the scene, in seconds either side of Plex
-const LOOK_BACK = 60; // seconds of the reaction that are compared
+const LOOK_BACK = [60, 15]; // seconds of the reaction to search with. The short one is for just after a skip
 const CLOSE = 0.045; // closer than this is in sync, in seconds
 const CLOSE_ALREADY = 0.07; // while keeping in sync, do not touch what is closer than this
+const STILL_LONG = 30; // a picture that is still for longer was not paused just now, in seconds
+const GLANCE = 5; // how often to compare the two pictures that are on screen, in seconds
+const DRIFT = 0.15; // a glance that is this far off asks for a real check
+const CHECK = 60; // a real check reads the file. This long after the last clear glance,
+const CHECK_RARELY = 300; // and at least this often
 const PICTURE_DELAY = 0.045; // the reaction's picture reaches us a moment late
 
 const NOT_MOVING =
   'The movie in the reaction is not moving. Check that it is playing and the Movie box is on it.';
 const sign = x => (x < 0 ? -1 : 1);
+const middleOf = three => [...three].sort((a, b) => a - b)[1];
 const between = (x, low, high) => Math.min(high, Math.max(low, x));
 function duration(seconds) {
   const s = Math.abs(seconds);
@@ -30,7 +36,6 @@ export class Sync {
 
     // settings
     this.auto = false;
-    this.every = 60;
     this.trim = 0; // fine-tuning by hand
 
     // the reaction
@@ -63,6 +68,14 @@ export class Sync {
     this.searching = false;
     this.tryAt = 0;
     this.checkAt = 0; // when to check again by itself
+    this.soon = false; // something happened, so that check should not wait
+    this.misses = 0; // checks in a row that found nothing
+    this.glanceAt = 0;
+    this.lag = null; // how late the Plex picture reaches us. Known: glances work.
+    this.looks = []; // how late it was in the last three glances
+    this.plexBox = null; // the part of the Plex window that the Movie box shows
+    this.fits = 0;
+    this.unlike = 0; // glances in a row that did not look alike
     this.held = null; // Plex is paused by us
     this.pausedTogether = false;
     this.landing = null; // Plex is jumping
@@ -112,7 +125,10 @@ export class Sync {
       this.reaction.push(this.reactionClock + (t - this.time) * this.rate, picture);
   }
   onPlex(t, picture) {
-    if (this.film.ready) return;
+    if (this.film.ready) {
+      if (this.plex.playing && !this.landing) this.plexTrack.push(this.plexClock(t), picture); // for glances
+      return;
+    }
     this.plexMotion.push(t, picture);
     this.lastPlex = { t, picture };
     if (this.plex.playing || !this.plex.kind)
@@ -140,6 +156,7 @@ export class Sync {
     if (this.box === box) return;
     this.box = box;
     this.filmBox = null;
+    this.plexBox = null;
     this.reaction.clear();
   }
   setSource(source) {
@@ -180,6 +197,7 @@ export class Sync {
       this.shift = null;
       this.filmPart = null;
       this.keys = null;
+      this.plexBox = null;
       this.held = null;
       return;
     }
@@ -219,8 +237,7 @@ export class Sync {
     this.reactionClock += d;
     this.api.trim(this.trim);
   }
-  setAuto(on, every) {
-    this.every = every || this.every;
+  setAuto(on) {
     if (on && !this.auto) this.checkAt = this.time;
     if (!on && this.auto) {
       this.release();
@@ -299,11 +316,13 @@ export class Sync {
     return part?.n ? toTrack(part, this.film.hdr) : null;
   }
   // Compare the reaction's last seconds with the same stretch of the file, picture by picture.
-  async closeUp(shift, long = false) {
-    const recent = this.reaction.tail(LOOK_BACK);
+  // `quick` reads less than half as much. That is enough to see that nothing changed.
+  async closeUp(shift, { long = false, quick = false } = {}) {
+    if (quick) return this.quickLook(shift);
+    // Only the newest seconds. Before that the reactor may have been somewhere else in the film.
+    const recent = this.reaction.tail(long ? 17 : 8.6);
     const end = recent.last();
-    const start = end - Math.min(end - recent.first(), long ? 17 : 8.6);
-    const part = await this.read('dense', start + shift - 1.2, end + shift + 1.2);
+    const part = await this.read('dense', recent.first() + shift - 1.2, end + shift + 1.2);
     if (!part) return null;
     const spans = long ? [8, 16] : [4, 8];
     let found = match(recent, part, spans, this.filmBox, true);
@@ -321,6 +340,12 @@ export class Sync {
     this.filmPart = part;
     this.api.pair(recent.picture(end), part.picture(end + found.shift));
     return found.shift;
+  }
+  async quickLook(shift) {
+    const recent = this.reaction.tail(4.6);
+    const part = await this.read('light', recent.first() + shift - 0.5, recent.last() + shift + 0.5);
+    const found = part ? match(recent, part, [4], this.filmBox, true) : { ok: false };
+    return found.ok ? found.shift : null;
   }
   // The file's key pictures from one moment to another, in pieces. What was read stays, so looking again
   // does not read it again.
@@ -351,12 +376,17 @@ export class Sync {
   }
   // The likeliest places for what the reaction shows now, best first.
   likelyPlaces(parts, from, to) {
-    const recent = this.reaction.tail(LOOK_BACK);
+    const end = this.reaction.last();
     const boxes = this.filmBox ? [this.filmBox, null] : [null];
-    const places = parts
-      .flatMap(part => boxes.flatMap(box => locate(recent, part, box)))
-      .filter(({ shift }) => between(recent.last() + shift, from, to) === recent.last() + shift)
+    const [long, short] = LOOK_BACK;
+    const spans = end - this.reaction.first() > 2 * short ? [long, short] : [long];
+    const all = spans
+      .map(seconds => this.reaction.tail(seconds))
+      .flatMap(recent => boxes.flatMap(box => parts.flatMap(part => locate(recent, part, box))))
+      .filter(({ shift }) => between(end + shift, from, to) === end + shift)
       .sort((a, b) => b.score - a.score);
+    // Both spans may point at the same spot.
+    const places = all.filter((p, i) => !all.slice(0, i).some(o => Math.abs(o.shift - p.shift) < 0.25));
     this.spots = places
       .slice(0, 4)
       .map(p => `${p.shift.toFixed(1)}:${p.score.toFixed(2)}`)
@@ -365,8 +395,12 @@ export class Sync {
   }
   async findShift(want, live) {
     if (this.shift != null && !want.again) {
-      const same = await this.closeUp(this.shift); // most of the time nothing changed
+      // Most of the time nothing changed.
+      const quick = want.manual ? null : await this.closeUp(this.shift, { quick: true });
+      const same = quick ?? (live() ? await this.closeUp(this.shift) : null);
       if (same != null) return same;
+      want.calm = !want.manual && this.why === 'still';
+      if (want.calm) return null; // it looks right, but too little moves to be sure
     }
     const middle = this.plexClock(this.time);
     const tried = [];
@@ -390,7 +424,7 @@ export class Sync {
         if (found != null) return found;
       }
       if (places[0]?.score > 0.7 && live()) {
-        const found = await this.closeUp(places[0].shift, true);
+        const found = await this.closeUp(places[0].shift, { long: true });
         if (found != null) return found;
       }
     }
@@ -412,7 +446,7 @@ export class Sync {
     if (!live()) return;
     this.searching = false;
     this.tryAt = this.time + 2;
-    if (shift == null) return;
+    if (shift == null) return want.calm && this.finish(15);
     this.shift = shift;
     this.fresh = true;
     this.tryAt = 0;
@@ -430,7 +464,7 @@ export class Sync {
     const to = ready ? now - 0.15 : Math.min(now - 0.15, this.plexTrack.last());
     const part = ready ? this.filmPart : this.plexTrack;
     if (ready && !(part?.n && part.first() <= then && part.last() >= to)) {
-      this.readPart(t, then - 0.5, now + 4); // judge when it is here
+      if (still < STILL_LONG) this.readPart(t, then - 0.5, now + 4); // judge when it is here
       return false;
     }
     const difference =
@@ -454,7 +488,10 @@ export class Sync {
     this.reading = true;
     this.readAfter = t + 0.5;
     try {
-      this.filmPart = (await this.read('dense', from, to)) || this.filmPart;
+      const part = await this.read('dense', from, to);
+      this.filmPart = part || this.filmPart;
+      // It stops early where the film ends. Asking again would give the same.
+      if (!part || part.last() < to - 1) this.readAfter = this.time + 10;
     } finally {
       this.reading = false;
     }
@@ -468,6 +505,7 @@ export class Sync {
     const gap = this.gap(t);
     this.keepTogether(t, gap);
     this.stopEasing(t, gap);
+    this.glance(t);
     this.check(t);
   }
 
@@ -570,12 +608,54 @@ export class Sync {
   }
 
   /* ---- checking ---- */
+  // Compares what is on screen right now. It costs next to nothing, because no video has to be read, but it
+  // is less exact. So it only decides whether a real check is needed.
+  glance(t) {
+    if (t < this.glanceAt) return;
+    this.glanceAt = t + GLANCE;
+    const idle = this.auto && this.film.ready && this.shift != null && !this.want;
+    if (!idle || this.held || this.eased || this.frozen || !this.plex.playing) return;
+    // Plex was moved by hand. The clocks tell that without any pictures.
+    if (Math.abs(this.gap(t)) > DRIFT) return this.checkSoon(t, GLANCE);
+    if (this.plexTrack.last() - this.plexTrack.first() < 9) return;
+    const found = this.compareScreens(this.reaction.tail(12), this.plexTrack.tail(10));
+    if (!found.ok) {
+      // Unlike twice: the reactor skipped, or shows something else.
+      this.unlike = found.why === 'none' ? this.unlike + 1 : 0;
+      if (this.unlike >= 2 && this.looks.length && !this.misses) this.checkSoon(t, 0);
+      return;
+    }
+    this.unlike = 0;
+    // Right after a real check, the difference is only how late the picture is. One glance can be a little
+    // off, so small differences are judged by the middle of three.
+    const late = this.shift - found.shift;
+    this.looks = [...this.looks.slice(-2), late];
+    const three = this.looks.length === 3 ? middleOf(this.looks) : null;
+    if (this.lag == null && Math.abs(three ?? 1) < 0.4) this.lag = three;
+    const drift = Math.abs(late - (this.lag ?? 0)) > 0.5 ? 1 : this.lag != null && Math.abs(three - this.lag);
+    if (drift > DRIFT) this.checkSoon(t, Math.max(0, this.checkedAt + 15 - t));
+    else if (this.lag != null && !this.soon)
+      this.checkAt = Math.max(this.checkAt, Math.min(t + CHECK, this.checkedAt + CHECK_RARELY));
+  }
+  compareScreens(recent, plex) {
+    const found = match(recent, plex, [8], this.plexBox, true);
+    if (found.ok || this.looks.length || this.fits >= 3) return found;
+    // Right after a real check. Perhaps the Movie box shows only a part of what is in the Plex window.
+    this.fits++;
+    const cut = fitBox(recent, plex, this.shift);
+    const again = cut && cut.look > 0.72 && match(recent, plex, [8], cut.box, true);
+    if (!again?.ok) return found;
+    this.plexBox = cut.box;
+    return again;
+  }
   checkSoon(t, seconds) {
+    this.soon = true;
     if (!this.checkAt || this.checkAt > t + seconds) this.checkAt = t + seconds;
   }
   check(t) {
     if (this.auto && !this.want && t >= this.checkAt && !this.held && !this.frozen) {
       this.want = { manual: false, twice: this.shift == null, until: t + 25, round: 0 };
+      this.soon = false;
       this.tryAt = t;
       if (this.shift == null) this.say('find', 'Looking for the scene');
     }
@@ -655,7 +735,7 @@ export class Sync {
     else if (reactionCanMove) this.moveReaction(gap, t, true);
     else {
       const help = 'Skip Plex ahead of the reaction, then press Sync now.';
-      this.finish(this.every, 'stuck', `Plex is ${duration(gap)} behind. ${help}`, true);
+      this.finish(CHECK, 'stuck', `Plex is ${duration(gap)} behind. ${help}`, true);
     }
   }
   // The first time it believes it is in sync, everything runs once more on new pictures. Both runs must agree.
@@ -677,10 +757,18 @@ export class Sync {
       return again(1, 'That moved it a little, checking again');
     }
     const close = Math.abs(gap) < 0.2 ? 'In sync' : `About ${duration(gap)} apart`;
-    this.finish(this.every, 'ok', agreed ? 'In sync, checked twice' : close, want.manual);
+    this.finish(CHECK, 'ok', agreed ? 'In sync, checked twice' : close, want.manual);
   }
   finish(nextCheck, phase, text, toast) {
     this.want = null;
+    this.checkedAt = this.time;
+    this.unlike = 0;
+    if (phase === 'ok') {
+      this.misses = 0;
+      this.lag = null; // both are together now, so measure it again
+      this.looks = [];
+      this.fits = 0;
+    }
     this.checkAt = this.time + nextCheck;
     if (text) this.say(phase, text, toast);
   }
@@ -689,7 +777,8 @@ export class Sync {
     const { manual, again } = this.want;
     if (this.shift != null && again)
       return this.finish(20, 'ok', 'In sync, but this scene was too plain to check twice', manual);
-    if (this.shift != null && !manual) return this.finish(10); // go on with the clocks, look again soon
+    // Go on with the clocks and look again, less and less often.
+    if (this.shift != null && !manual) return this.finish(Math.min(CHECK, 10 * 2 ** this.misses++));
     this.finish(10, 'stuck', this.whyLost(), manual);
   }
   whyLost() {
@@ -715,6 +804,7 @@ export class Sync {
       his: this.reaction.n,
       spots: this.spots,
       why: this.why,
+      lag: this.lag,
     };
   }
 }

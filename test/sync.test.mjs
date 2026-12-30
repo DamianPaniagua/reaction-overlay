@@ -6,7 +6,16 @@ import { Sync } from '../src/ui/sync.js';
 
 // Plays a reaction and Plex side by side on a made-up clock. at(T) is where the reactor's film is after T
 // seconds. during(sync, T) runs before each step.
-async function play({ seconds, at, plexFrom, broken = () => false, before = () => {}, during = () => {} }) {
+// screen: whether the Plex window can be seen as well, a few times a second and a little late.
+async function play({
+  seconds,
+  at,
+  plexFrom,
+  screen = false,
+  broken = () => false,
+  before = () => {},
+  during = () => {},
+}) {
   const begin = 1e6;
   const plex = { pos: plexFrom, playing: true, speed: 1 };
   const sent = [];
@@ -21,11 +30,11 @@ async function play({ seconds, at, plexFrom, broken = () => false, before = () =
     if (command === 'pause' || command === 'play') plex.playing = command === 'play';
   };
   const readFilm = (kind, from, to) => {
-    reads.push({ kind, from, to });
+    reads.push({ kind, from, to, at: now - begin });
     if (broken(now - begin)) return { n: 0, err: 'the connection was lost' };
-    const step = kind === 'dense' ? 1 / 24 : 2.1;
+    const step = { dense: 1 / 24, light: 1 / 12 }[kind] || 2.1;
     const t = [];
-    for (let x = Math.ceil(Math.max(0, from) / step) * step; x < Math.min(to, 260); x += step) t.push(x);
+    for (let x = Math.ceil(Math.max(0, from) / step) * step; x < Math.min(to, 900); x += step) t.push(x);
     const px = new Uint8Array(t.length * SIZE);
     t.forEach((x, i) => px.set(film(x), i * SIZE));
     return { n: t.length, t: Float64Array.from(t), px };
@@ -47,11 +56,12 @@ async function play({ seconds, at, plexFrom, broken = () => false, before = () =
   before(sync);
 
   let pictureAt = 0;
+  let screenAt = 0;
   let tickAt = 0;
   while (now - begin < seconds) {
     now += 0.02;
     const T = now - begin;
-    during(sync, T);
+    during(sync, T, plex);
     const due = later.filter(l => l.at <= now);
     later = later.filter(l => l.at > now);
     for (const { run } of due) run();
@@ -64,6 +74,10 @@ async function play({ seconds, at, plexFrom, broken = () => false, before = () =
     if (now >= pictureAt) {
       pictureAt = now + 1 / 25;
       sync.onReact(now, film(at(T - 0.045), { washed: true }));
+    }
+    if (screen && now >= screenAt) {
+      screenAt = now + 0.2 + 0.03 * Math.sin(now * 7);
+      sync.onPlex(now, film(plex.pos - 0.08));
     }
     if (now >= tickAt) {
       tickAt = now + 0.04;
@@ -81,7 +95,7 @@ test('jumps Plex to the scene once, checks twice and follows a pause', async () 
     seconds: 75,
     plexFrom: 5,
     at: paused,
-    before: s => s.setAuto(true, 30),
+    before: s => s.setAuto(true),
   });
   assert.equal(seeks(sent), 1, sent.join());
   assert.ok(sent.includes('pause') && sent.includes('play'), sent.join());
@@ -135,3 +149,49 @@ test('a part that could not be read is read again', async () => {
   assert.ok(reads.filter(r => r.kind === 'keys').length > 6);
   assert.equal(said.at(-1), 'In sync, checked twice');
 });
+
+const videoRead = reads => reads.reduce((sum, r) => sum + (r.kind === 'keys' ? 0 : r.to - r.from), 0);
+const auto = s => s.setAuto(true);
+test('a skip in Plex by accident is put right soon', async () => {
+  let done = false;
+  const { off } = await play({
+    seconds: 85,
+    plexFrom: 60,
+    at: T => 60 + T,
+    screen: true,
+    before: auto,
+    during: (s, T, plex) => {
+      if (T < 60 || done) return;
+      done = true;
+      plex.pos += 30;
+    },
+  });
+  assert.ok(Math.abs(off) < 0.1, String(off));
+});
+test('while nothing changes, looking at the screen saves reading the file', async () => {
+  const run = screen => play({ seconds: 240, plexFrom: 60, at: T => 60 + T, screen, before: auto });
+  const [seen, unseen] = [await run(true), await run(false)];
+  const late = ({ reads }) => videoRead(reads.filter(r => r.at > 40));
+  assert.equal(late(seen), 0, JSON.stringify(seen.reads.filter(r => r.at > 40)));
+  assert.ok(late(unseen) > 0 && late(unseen) < 30, String(late(unseen)));
+  for (const { off } of [seen, unseen]) assert.ok(Math.abs(off) < 0.08, String(off));
+});
+for (const jump of [0.4, -0.6, 3, -20, 45])
+  test(`a jump of ${jump} s in the reaction is noticed and followed soon`, async () => {
+    let since = null;
+    const at = T => 100 + T + (T < 60 ? 0 : jump);
+    const { off, sync } = await play({
+      seconds: 110,
+      plexFrom: 100,
+      at,
+      screen: true,
+      before: auto,
+      during: (s, T) => {
+        const near = s.plex.pos != null && Math.abs(at(T) - s.plex.pos) < 0.12;
+        if (T > 60.5 && !near) since = T;
+      },
+    });
+    assert.ok(Math.abs(off) < 0.1, `${off} ${sync.text}`);
+    assert.ok(since - 60 < 32, `took ${(since - 60).toFixed(1)} s`);
+    console.log(`jump ${jump}: together again after ${(since - 60).toFixed(1)} s, off ${off.toFixed(3)}`);
+  });

@@ -25,7 +25,7 @@ const DEFAULTS = {
   // The setup in use. Its boxes, layout and look are always the live crop, place and look above.
   setup: 'My setup',
   // Keeping Plex and the reactor's movie together. win: the Plex window to watch, '' finds it by name.
-  sync: { auto: false, every: 60, trim: 0, win: '' },
+  sync: { auto: false, trim: 0, win: '' },
   // Recordings. folder: '' is the Videos folder.
   record: { quality: 'good', folder: '' },
   // Where the app window was: { x, y, width, height, max }

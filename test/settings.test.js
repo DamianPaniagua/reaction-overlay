@@ -36,7 +36,7 @@ test('ignores settings of the wrong kind', () => {
   const { s } = open('{"theme":5,"crop":{"face":{"x":"left"}},"sync":null,"extra":1}');
   assert.equal(s.cfg.theme, 'dark');
   assert.equal(s.cfg.crop.face.x, DEFAULTS.crop.face.x);
-  assert.equal(s.cfg.sync.every, 60);
+  assert.equal(s.cfg.sync.auto, false);
   assert.ok(!('extra' in s.cfg));
 });
 test('reads the file version 1.0.0 wrote', () => {
