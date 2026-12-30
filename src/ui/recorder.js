@@ -16,7 +16,10 @@ window.record = async ({ height, fps, rate }) => {
     });
     // The sound as it is, without the clean-up that is meant for calls.
     const plain = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
-    const stream = await navigator.mediaDevices.getDisplayMedia(ask(plain));
+    // A PC without speakers offers no sound at all. Then the picture alone is better than nothing.
+    const stream = await navigator.mediaDevices
+      .getDisplayMedia(ask(plain))
+      .catch(() => navigator.mediaDevices.getDisplayMedia(ask(false)));
     const [ending, mimeType] = KINDS.find(([, type]) => MediaRecorder.isTypeSupported(type));
     recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: rate, audioBitsPerSecond: 192000 });
     let sending = Promise.resolve();

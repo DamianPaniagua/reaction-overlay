@@ -126,6 +126,7 @@ const HANDLERS = {
   getNew: () => shell.openExternal(homepage + '/releases/latest'),
   repo: () => shell.openExternal(homepage),
   details: () => clipboard.writeText(sync.details()),
+  copyFlag: () => clipboard.writeText('--disable-features=CalculateNativeWinOcclusion'),
 
   // syncing
   syncNow: sync.syncNow,

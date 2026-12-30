@@ -46,6 +46,12 @@ $('#rplace').onclick = () => {
   say('The layout is back where it started.');
 };
 
+/* ---- one monitor ---- */
+$('#flagcopy').onclick = async () => {
+  await ro.call('copyFlag');
+  say('Copied');
+};
+
 /* ---- recording ---- */
 const PER_HOUR = { small: 'About 2 GB an hour', good: 'About 4 GB an hour', best: 'About 9 GB an hour' };
 $('#recq').onchange = e => set({ record: { quality: e.target.value } });
@@ -190,5 +196,6 @@ export function drawSettings({ cfg, keys, displays, version, newVersion, recordF
   drawnKeys = now;
   if (!waiting) drawKeys();
   const short = id => readable(keys.find(k => k.id === id).key, '+');
+  for (const k of $$('[data-key]')) text(k, short(k.dataset.key));
   text($('#f-keys'), `${short('sync')} to sync, ${short('hide')} to hide, ${short('edit')} to move things`);
 }

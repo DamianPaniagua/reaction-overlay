@@ -2,7 +2,7 @@
 // Starts the real app and checks the parts that only exist on a real machine: windows, capture, the cutout
 // engine, the video reader, the Plex control channel and the Windows media controls. Run with: npm run smoke
 const { app } = require('electron');
-const { spawn, execFileSync } = require('child_process');
+const { spawn, spawnSync, execFileSync } = require('child_process');
 const fs = require('fs');
 const http = require('http');
 const net = require('net');
@@ -28,6 +28,7 @@ app.on('web-contents-created', (_e, w) =>
   }),
 );
 const { state, sync, player, actions, settings } = require('../../src/main.js');
+const { DEFAULTS } = require('../../src/settings');
 
 /* ---- helpers ---- */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -222,8 +223,14 @@ const helperAnswers = () =>
 function website() {
   const page = `<title>Smoke reaction</title><body style="margin:0">
     <video src="/v" muted autoplay loop style="width:100vw"></video>`;
+  // Something that cuts like a movie, in the lower right corner.
+  const movie = `<title>Smoke movie</title><body style="margin:0;background:#222">
+    <video src="/v" muted autoplay loop style="width:100vw;height:100vh;opacity:.01"></video>
+    <div id="m" style="position:fixed;left:50vw;top:50vh;width:40vw;height:40vh"></div>
+    <script>let i=0;setInterval(()=>m.style.background=['#ddd','#111','#7a7','#335'][i++%4],1200)</script>`;
   const server = http.createServer((q, s) => {
-    if (q.url !== '/v') return s.setHeader('content-type', 'text/html').end(page);
+    if (q.url !== '/v')
+      return s.setHeader('content-type', 'text/html').end(q.url === '/movie' ? movie : page);
     const { size } = fs.statSync(clip);
     const [, from, to] = /bytes=(\d+)-(\d*)/.exec(q.headers.range || '') || [];
     const start = Number(from || 0);
@@ -279,6 +286,7 @@ async function reactions() {
       return !gl.isContextLost() && Boolean(gl.getParameter(gl.CURRENT_PROGRAM));
     })()`),
   );
+  await check('records the screen into a file that plays', record);
   await check('comes back after the overlay page crashes', async () => {
     const loaded = new Promise(r => state.overlay.webContents.once('did-finish-load', r));
     state.overlay.webContents.forcefullyCrashRenderer();
@@ -287,7 +295,41 @@ async function reactions() {
     return newPictures();
   });
   await picture(state.control, 'app.png');
+  await check('finds the movie box by itself', () => findsBoxes(port));
   if (onWindows) await check('captures a window, also after it was closed and opened again', separateWindow);
+}
+
+async function record() {
+  settings().patch({ record: { quality: 'small', folder: path.join(dir, 'videos') } });
+  await ask('record');
+  if (!(await until(() => state.recording?.phase === 'on', 30))) throw new Error('did not start');
+  await sleep(4000);
+  await ask('record');
+  if (!(await until(() => !state.recording, 40))) throw new Error('did not stop');
+  // FFmpeg tells what is in the file, and then complains that it has nothing to do.
+  const { stderr } = spawnSync(sync.film().exe, ['-hide_banner', '-i', state.lastRecording]);
+  const [, seconds] = /Duration: 00:00:([\d.]+)/.exec(stderr) || [];
+  if (!(seconds > 3 && seconds < 12)) throw new Error(`length ${seconds}: ${stderr}`);
+  const kinds = [...String(stderr).matchAll(/(?:Video|Audio): (\w+)/g)].map(m => m[1]).join(' and ');
+  const left = fs.readdirSync(path.dirname(state.lastRecording));
+  if (left.length !== 1) throw new Error('left behind: ' + left);
+  return `${seconds} s of ${kinds}, ${path.extname(state.lastRecording)}`;
+}
+
+async function findsBoxes(port) {
+  settings().patch({ crop: structuredClone(DEFAULTS.crop) });
+  player.open(`http://localhost:${port}/movie`, settings());
+  await newPictures();
+  await ask('findBoxes', true);
+  if (!(await until(() => !state.boxes.looking, 90))) throw new Error('did not finish');
+  const { x, y, w, h } = settings().cfg.crop.film;
+  const text = [x, y, w, h].map(n => n.toFixed(2)).join(' ');
+  if ([x - 0.5, y - 0.5, w - 0.4, h - 0.4].some(n => Math.abs(n) > 0.04))
+    throw new Error(`${state.boxes.text} ${text}`);
+  const found = state.boxes.text;
+  await ask('undoBoxes');
+  if (Math.abs(settings().cfg.crop.film.x - DEFAULTS.crop.film.x) > 1e-6) throw new Error('undo did nothing');
+  return `${found} ${text}`;
 }
 
 async function separateWindow() {

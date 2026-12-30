@@ -37,6 +37,7 @@ const CALL = [
   'pair',
   'syncStats',
   'details',
+  'copyFlag',
   'want',
   'piece',
   'repo',

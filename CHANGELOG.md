@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.2.0
+
+The app finds the boxes itself, can record what you watch, and keeps in sync much more closely. Your setups and settings stay.
+
+**New**
+
+- **It finds the reactor, the chat and the movie by itself.** Open a reaction, let the movie play, and the boxes are placed for you, usually within half a minute. Everything happens on your PC
+- **Record** saves the movie with the reactor and the chat, exactly as you see it, as a video to watch again. <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>R</kbd> starts and stops it
+- Clear steps for watching with one monitor, in **Settings**, **One monitor**
+
+**Better**
+
+- Keep in sync by itself now looks every 5 seconds instead of every minute, and reads much less of your video while doing it. The setting for how often to check is gone, because it is not needed anymore
+
+**Fixed**
+
+- When the reactor rewound, the app could think it was still in sync
+- At the end of a video, the app kept reading the same part of the file over and over
+- In a very calm scene, a check no longer turns into a search of the whole neighbourhood
+
 ## 1.1.0
 
 Quicker syncing, less work for your PC, and fixes. Your setups and settings stay.

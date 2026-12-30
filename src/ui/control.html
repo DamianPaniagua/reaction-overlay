@@ -27,6 +27,9 @@
       <symbol id="i-keys" viewBox="0 0 24 24">
         <path d="M2 6h20v12H2zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" />
       </symbol>
+      <symbol id="i-one" viewBox="0 0 24 24">
+        <path d="M4 5h16v11H4zM9 20h6M12 16v4" />
+      </symbol>
       <symbol id="i-rec" viewBox="0 0 24 24">
         <path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0" />
       </symbol>
@@ -115,7 +118,10 @@
             ><span id="time" class="num"></span><button id="fill" class="btn small"></button
             ><button id="show" class="btn small">Show the player</button>
           </div>
-          <span id="winhint" class="quiet"></span>
+          <span class="quiet"
+            ><span id="winhint"></span>
+            <button id="winhow" class="link" data-set="one" hidden>Show me how</button></span
+          >
         </div>
       </section>
       <section class="pane" id="p-screen">
@@ -306,6 +312,10 @@
           <p class="fine">
             You sign in to the site in its own window. Opening it here also gives you play, pause and volume.
           </p>
+          <p class="fine">
+            <b>One monitor?</b> Open the reaction this way, so it keeps playing behind Plex.
+            <button type="button" class="link" data-set="one">Show me how</button>
+          </p>
         </form>
       </div>
     </section>
@@ -323,6 +333,8 @@
             <svg class="i l"><use href="#i-play2" /></svg>Plex</button
           ><button role="tab" data-tab="screen">
             <svg class="i l"><use href="#i-tv" /></svg>Screen</button
+          ><button role="tab" data-tab="one">
+            <svg class="i l"><use href="#i-one" /></svg>One monitor</button
           ><button role="tab" data-tab="record">
             <svg class="i l"><use href="#i-rec" /></svg>Recording</button
           ><button role="tab" data-tab="keys">
@@ -374,6 +386,52 @@
             ><button id="rplace" class="btn">Reset the layout</button>
           </div>
         </div>
+        <div class="page" data-page="one" hidden>
+          <h3>Watching with one monitor</h3>
+          <p class="fine">
+            Open the reaction as a link in this app. Its window keeps playing while Plex covers it, so one
+            screen is enough.
+          </p>
+          <ol>
+            <li>
+              Paste the link under <b>Or open a link in this app</b> and press <b>Open link</b>. You find that
+              on the first page, and later under <b>Change reaction</b>.
+            </li>
+            <li>
+              Sign in to the site in the window that opens. If a Google sign-in is refused, use your email and
+              password for that site.
+            </li>
+            <li>
+              Start the video and press <b>Fill the window</b>, under the small picture of the reaction.
+            </li>
+            <li>
+              Put Plex full screen, on top of everything. Do not close or minimize the reaction's window.
+            </li>
+            <li>
+              Use the shortcuts from here on: <kbd data-key="sync"></kbd> to sync,
+              <kbd data-key="edit"></kbd> to move the reactor and the chat, <kbd data-key="hide"></kbd> to
+              hide them.
+            </li>
+          </ol>
+          <h3>If the link does not play here</h3>
+          <p class="fine">
+            Then use Chrome. It normally stops drawing a window that is fully covered, and this switches that
+            off:
+          </p>
+          <ol>
+            <li>Close Chrome completely.</li>
+            <li>Right-click a Chrome shortcut on your desktop and choose <b>Properties</b>.</li>
+            <li>
+              Click at the very end of <b>Target</b>, after the last quote mark. Type a space and paste this:
+              <span class="copy"
+                ><code id="flag">--disable-features=CalculateNativeWinOcclusion</code
+                ><button id="flagcopy" class="btn small">Copy</button></span
+              >
+            </li>
+            <li>Press OK, open Chrome with that shortcut and play the reaction in a window of its own.</li>
+            <li>Pick that window in this app. Plex may cover it now, but do not minimize it.</li>
+          </ol>
+        </div>
         <div class="page" data-page="record" hidden>
           <h3>Recording</h3>
           <p class="fine">
@@ -412,7 +470,10 @@
             <li>Start the same episode in Plex, within a few minutes of the reaction.</li>
             <li>Check that the Movie box fits the small movie, with no border around it.</li>
             <li>Close Plex completely, also by the clock, and open it again after connecting.</li>
-            <li>Keep the browser window open and not covered. A second monitor works well.</li>
+            <li>
+              A browser window must stay open and must not be covered. Only one monitor? See
+              <button class="link" data-set="one">One monitor</button>.
+            </li>
           </ul>
           <h3>Still stuck</h3>
           <div class="line">

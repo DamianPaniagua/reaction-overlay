@@ -94,7 +94,7 @@ function drawFinding({ boxes: { looking, patient, text: found, undo } }) {
 
 /* ---- where the reaction comes from ---- */
 let drawnSource = '';
-function drawSource({ source }) {
+function drawSource({ source, displays }) {
   const key = source ? source.kind + (source.id || '') : '';
   if (key !== drawnSource) {
     drawnSource = key;
@@ -105,7 +105,16 @@ function drawSource({ source }) {
   const name = source.kind === 'window' ? source.name : 'Link opened in this app';
   text($('#srcname'), name);
   $('#srcname').title = name;
-  text($('#winhint'), 'Keep that window open. It can sit on another monitor.');
+  const [inApp, one] = [source.kind === 'player', displays.length === 1];
+  text(
+    $('#winhint'),
+    inApp
+      ? 'Keep its window open. Plex may cover it.'
+      : one
+        ? 'Do not cover that window, or it stops. Only one monitor?'
+        : 'Keep that window open and not covered, on your other monitor for example.',
+  );
+  $('#winhow').hidden = inApp || !one;
 }
 
 /* ---- draw ---- */

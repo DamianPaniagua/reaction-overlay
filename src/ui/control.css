@@ -799,13 +799,42 @@ dialog::backdrop {
 .page > .fine {
   font-size: 13px;
 }
-.page ul {
+.page :is(ul, ol) {
   margin: 0;
   padding-left: 18px;
   color: var(--label-2);
   font-size: 13px;
   display: grid;
   gap: 5px;
+}
+.page ol {
+  margin-top: 10px;
+  padding-left: 22px;
+  gap: 8px;
+  line-height: 1.5;
+}
+.page :is(kbd, code) {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--surface-2, var(--accent-tint));
+  color: var(--label);
+  font: inherit;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.link {
+  color: var(--accent-text);
+  font: inherit;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .line {
   display: flex;
@@ -857,7 +886,7 @@ dialog::backdrop {
   color: var(--accent-text);
 }
 .key .link {
-  color: var(--accent-text);
+  text-decoration: none;
   font-size: 12px;
   padding: 4px 6px;
 }

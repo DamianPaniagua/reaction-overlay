@@ -10,7 +10,8 @@ Say which version you use, what happens and how to repeat it. This is a free pro
 
 ## What the app can reach
 
-- **The window you pick and the Plex window.** Pictures are used in memory and never saved or sent.
+- **The window you pick and the Plex window.** Pictures are used in memory and never sent. They are saved only while you record.
+- **The screen Plex plays on and the PC's sound**, only while you record. The video goes to a folder you choose.
 - **One line in Plex's `mpv.conf`.** It opens a control channel on your PC. Other programs you run could use that channel to control Plex too. **Disconnect Plex** in Settings and uninstalling both remove it.
 - **The video Plex is playing**, read through your own Plex server.
 - **The internet:** pages you open in the built-in player, one download of FFmpeg (checked against a fixed fingerprint) and GitHub to look for new versions.
