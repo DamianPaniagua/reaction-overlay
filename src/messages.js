@@ -1,6 +1,6 @@
 'use strict';
 // Everything our two pages can ask the main program, in one place.
-const { app, clipboard, ipcMain, screen, shell } = require('electron');
+const { app, clipboard, dialog, ipcMain, screen, shell } = require('electron');
 const { homepage } = require('../package.json');
 const { state, send, note, push } = require('./state');
 const { checkUpdate } = require('./updates');
@@ -9,6 +9,7 @@ const capture = require('./capture');
 const player = require('./player');
 const boxes = require('./find-boxes');
 const sync = require('./plex-sync');
+const recording = require('./recording');
 
 let settings;
 let shortcuts;
@@ -34,6 +35,8 @@ const publicState = () => ({
   hidden: state.hidden,
   engine: state.engine,
   boxes: state.boxes,
+  recording: state.recording,
+  recordFolder: recording.folder(),
   newVersion: settings.cfg.updates ? state.newVersion : null,
   sync: sync.summary(),
   displays: displays(),
@@ -71,6 +74,15 @@ function useWindow({ id, name }) {
   push();
 }
 
+async function pickRecordFolder() {
+  const { filePaths } = await dialog.showOpenDialog(state.control, {
+    title: 'Where should recordings go?',
+    defaultPath: recording.folder(),
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  if (filePaths[0]) set({ record: { folder: filePaths[0] } });
+}
+
 let actions;
 const HANDLERS = {
   state: publicState,
@@ -101,6 +113,13 @@ const HANDLERS = {
   edit: on => actions.setEditing(on),
   hide: on => actions.setHidden(on),
   openApp: windows.openApp,
+
+  // recording
+  record: recording.toggle,
+  recorded: recording.piece,
+  recordingEnded: recording.ended,
+  showRecordings: recording.showFolder,
+  pickRecordFolder,
 
   // help
   update: checkUpdate,
@@ -151,7 +170,7 @@ function listen(parts) {
   for (const [channel, run] of Object.entries(HANDLERS))
     ipcMain.handle(channel, (event, value) => {
       // Only our own pages may ask, never a website in the built-in player.
-      if (!event.senderFrame?.url.startsWith('app://ui/')) throw new Error('blocked');
+      if (!event.senderFrame?.url.startsWith(windows.PAGE_URL)) throw new Error('blocked');
       return run(value);
     });
 }

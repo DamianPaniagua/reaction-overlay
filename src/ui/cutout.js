@@ -67,7 +67,12 @@ export class Cutout {
   // Skips the picture when the one before is not done yet.
   cut(video, crop) {
     if (!this.ready || this.busy) return;
-    const frame = new VideoFrame(video);
+    let frame;
+    try {
+      frame = new VideoFrame(video);
+    } catch {
+      return; // the video is just changing and has no picture yet
+    }
     const copy = frame.clone();
     this.busy = { id: ++this.id, frame, crop: { ...crop } };
     this.worker.postMessage({ id: this.id, frame: copy, c: this.busy.crop }, [copy]);

@@ -19,6 +19,7 @@ const capture = require('./capture');
 const player = require('./player');
 const boxes = require('./find-boxes');
 const sync = require('./plex-sync');
+const recording = require('./recording');
 const { makeTray, drawTray } = require('./tray');
 const { listen, publicState } = require('./messages');
 const { watchUpdates } = require('./updates');
@@ -91,12 +92,21 @@ function useSetup(name) {
   push();
   toast(name);
 }
-const actions = { openApp: windows.openApp, syncNow: sync.syncNow, setHidden, setEditing, nudge, useSetup };
+const actions = {
+  openApp: windows.openApp,
+  syncNow: sync.syncNow,
+  setHidden,
+  setEditing,
+  nudge,
+  useSetup,
+  record: recording.toggle,
+};
 
 const SHORTCUTS = [
   { id: 'sync', key: 'Control+Alt+S', run: sync.syncNow },
   { id: 'edit', key: 'Control+Alt+E', run: () => setEditing(!state.editing) },
   { id: 'hide', key: 'Control+Alt+H', run: () => setHidden(!state.hidden) },
+  { id: 'record', key: 'Control+Alt+R', run: recording.toggle },
   { id: 'play', key: 'Control+Alt+P', run: player.toggle },
   { id: 'later', key: 'Control+Alt+Left', run: () => nudge(-0.25) },
   { id: 'sooner', key: 'Control+Alt+Right', run: () => nudge(0.25) },
@@ -136,7 +146,7 @@ app.whenReady().then(() => {
   settings = new Settings(path.join(app.getPath('userData'), 'settings.json'));
   const undamaged = settings.load();
   shortcuts = new Shortcuts(SHORTCUTS, settings);
-  for (const part of [windows, capture, player, boxes, sync]) part.init(settings);
+  for (const part of [windows, capture, player, boxes, sync, recording]) part.init(settings);
   listen({ settings, shortcuts, actions });
   events.on('change', () => {
     const s = publicState();
@@ -171,6 +181,12 @@ app.whenReady().then(() => {
 });
 app.on('second-instance', windows.openApp);
 app.on('window-all-closed', () => app.quit());
+// Save a running recording before the app goes away.
+app.on('before-quit', e => {
+  if (!state.recording) return;
+  e.preventDefault();
+  recording.stop().finally(() => setImmediate(() => app.quit()));
+});
 app.on('will-quit', () => {
   if (!settings) return;
   globalShortcut.unregisterAll();
@@ -183,6 +199,7 @@ module.exports = {
   state,
   sync,
   player,
+  recording,
   actions,
   settings: () => settings,
   shortcuts: () => shortcuts,

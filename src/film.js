@@ -2,7 +2,7 @@
 // Reads small grey pictures straight from the video Plex is playing, so the scene can be found even if Plex
 // has not reached it yet. Uses FFmpeg, downloaded once. The pictures are never written to disk.
 const crypto = require('crypto');
-const { spawn } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const { EventEmitter } = require('events');
 const fs = require('fs');
 const os = require('os');
@@ -64,6 +64,13 @@ class Film extends EventEmitter {
     await fs.promises.mkdir(this.dir, { recursive: true });
     await fs.promises.writeFile(part, await gunzip(packed));
     await fs.promises.rename(part, this.exe);
+  }
+
+  // Copies a video into a new file that has a length and can be searched. Picture and sound stay the same.
+  async copyVideo(from, to) {
+    await this.tool();
+    const args = ['-hide_banner', '-nostdin', '-v', 'error', '-y', '-i', from, '-map', '0', '-c', 'copy', to];
+    await promisify(execFile)(this.exe, args, { windowsHide: true, maxBuffer: 1e7 });
   }
 
   /* ---- finding the file ---- */

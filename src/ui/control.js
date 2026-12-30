@@ -1,5 +1,5 @@
 // The app window. Draws everything from the state the main program sends.
-import { $, $$, app, icon, say, setLook, setSlider, showSlider, text } from './page.js';
+import { $, $$, app, clock, icon, say, setLook, setSlider, showSlider, text } from './page.js';
 import * as pictures from './pictures.js';
 import { drawPick, setupPick } from './pick.js';
 import { drawPlayback } from './playback.js';
@@ -28,6 +28,7 @@ for (const [id, [piece, setting]] of Object.entries(LOOK))
 for (const b of $$('[data-eye]'))
   b.onclick = () => setLook(b.dataset.eye, { on: !app.state.cfg.look[b.dataset.eye].on });
 $('#vis').onclick = () => ro.call('hide', !app.state.hidden);
+$('#record').onclick = () => ro.call('record');
 $('#edit').onclick = () => ro.call('edit', !app.state.editing);
 
 function drawLook({ cfg: { look } }) {
@@ -62,6 +63,22 @@ function drawStatus({ engine, hidden, editing }) {
   $('#hiddenmsg').hidden = !hidden;
   $('#screen').classList.toggle('off', hidden);
 }
+
+/* ---- recording ---- */
+function drawRecording() {
+  const { recording, source } = app.state;
+  const { phase, since } = recording || {};
+  const button = $('#record');
+  const words = {
+    starting: 'Starting',
+    on: `Stop recording  ${clock((Date.now() - since) / 1000)}`,
+    finishing: 'Saving',
+  };
+  text(button, words[phase] || 'Record');
+  button.disabled = !source || phase === 'finishing';
+  button.classList.toggle('on', phase === 'on');
+}
+setInterval(() => app.state?.recording && drawRecording(), 1000);
 
 /* ---- finding the boxes ---- */
 $('#find').onclick = () => ro.call('findBoxes', !app.state.boxes.looking);
@@ -105,6 +122,7 @@ function draw(state) {
   drawLook(state);
   drawStatus(state);
   drawFinding(state);
+  drawRecording();
   drawPlayback(state.play);
   drawSync(state);
   drawSettings(state);

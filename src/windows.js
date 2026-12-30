@@ -15,6 +15,7 @@ const PAGE = {
   sandbox: true,
   backgroundThrottling: false,
 };
+const PAGE_URL = 'app://ui/';
 const MIN = { width: 1080, height: 680 };
 
 let settings;
@@ -175,6 +176,9 @@ function useTheme() {
 
 module.exports = {
   ICON,
+  PAGE,
+  PAGE_URL,
+  overlayDisplay,
   init: s => (settings = s),
   createOverlay,
   createControl,

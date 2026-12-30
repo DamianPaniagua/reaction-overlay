@@ -529,6 +529,12 @@ output {
 #controls h2 {
   margin-bottom: 1px;
 }
+#record.on {
+  color: var(--red-text);
+}
+#recfolder {
+  overflow-wrap: anywhere;
+}
 #snow {
   font-size: 14px;
   max-height: 52px !important;
@@ -928,7 +934,7 @@ dialog::backdrop {
   #controls .btn {
     padding: 0 6px;
   }
-  .cap span {
+  .cap span:not(#findtext) {
     display: none;
   }
 }

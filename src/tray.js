@@ -21,7 +21,15 @@ function drawTray({ settings, shortcuts, actions }) {
   if (!tray) return;
   const setups = [...settings.setups.keys()];
   const now = settings.cfg.setup;
-  const sum = JSON.stringify([state.hidden, state.editing, !!state.source, now, setups, shortcuts.list()]);
+  const sum = JSON.stringify([
+    state.hidden,
+    state.editing,
+    state.recording?.phase,
+    !!state.source,
+    now,
+    setups,
+    shortcuts.list(),
+  ]);
   if (sum === drawn) return;
   drawn = sum;
   const shown = id => ({ accelerator: shortcuts.key(id), registerAccelerator: false });
@@ -40,6 +48,12 @@ function drawTray({ settings, shortcuts, actions }) {
         ...shown('edit'),
         enabled: !!state.source,
         click: () => actions.setEditing(!state.editing),
+      },
+      {
+        label: state.recording ? 'Stop recording' : 'Record',
+        ...shown('record'),
+        enabled: !!state.source && state.recording?.phase !== 'finishing',
+        click: actions.record,
       },
       {
         label: 'Setup',

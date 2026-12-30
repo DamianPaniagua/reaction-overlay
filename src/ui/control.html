@@ -27,6 +27,9 @@
       <symbol id="i-keys" viewBox="0 0 24 24">
         <path d="M2 6h20v12H2zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" />
       </symbol>
+      <symbol id="i-rec" viewBox="0 0 24 24">
+        <path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0" />
+      </symbol>
       <symbol id="i-sync" viewBox="0 0 24 24">
         <path d="M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5" />
       </symbol>
@@ -263,7 +266,7 @@
         <button id="snow" class="btn primary">
           <svg class="i"><use href="#i-sync" /></svg><span></span></button
         ><button id="vis" class="btn"></button><button id="edit" class="btn"></button
-        ><button class="btn" data-set="plex">Settings</button>
+        ><button id="record" class="btn"></button>
       </section>
     </aside>
     <footer><span id="f-plex"></span><span id="f-eng"></span><span id="f-keys"></span></footer>
@@ -320,6 +323,8 @@
             <svg class="i l"><use href="#i-play2" /></svg>Plex</button
           ><button role="tab" data-tab="screen">
             <svg class="i l"><use href="#i-tv" /></svg>Screen</button
+          ><button role="tab" data-tab="record">
+            <svg class="i l"><use href="#i-rec" /></svg>Recording</button
           ><button role="tab" data-tab="keys">
             <svg class="i l"><use href="#i-keys" /></svg>Shortcuts</button
           ><button role="tab" data-tab="help">
@@ -373,6 +378,32 @@
             <span>Where things sit on your screen</span
             ><button id="rplace" class="btn">Reset the layout</button>
           </div>
+        </div>
+        <div class="page" data-page="record" hidden>
+          <h3>Recording</h3>
+          <p class="fine">
+            Saves the screen Plex plays on as a video: the movie, the reactor and the chat the way you placed
+            them, and all sound. Put Plex full screen first, because anything else on that screen is recorded
+            too.
+          </p>
+          <label class="line"
+            ><span>Quality<small id="recsize"></small></span
+            ><select class="select" id="recq">
+              <option value="small">Smaller file, 720p</option>
+              <option value="good">Good, 1080p</option>
+              <option value="best">Best, full size and 60 a second</option>
+            </select></label
+          >
+          <div class="line">
+            <span>Saved in<small id="recfolder"></small></span
+            ><button id="recpick" class="btn">Change</button>
+          </div>
+          <div class="line">
+            <span>Your recordings</span><button id="recshow" class="btn">Open the folder</button>
+          </div>
+          <p class="fine">
+            Keep recordings for yourself. The reaction and the movie belong to the people who made them.
+          </p>
         </div>
         <div class="page" data-page="keys" hidden>
           <h3>Shortcuts</h3>

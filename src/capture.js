@@ -2,6 +2,7 @@
 // Decides which window the overlay page may capture, and finds windows again after they were closed.
 const { desktopCapturer, session } = require('electron');
 const { state, alive, ownWindows, push } = require('./state');
+const { overlayDisplay, PAGE_URL } = require('./windows');
 
 let settings;
 let plexWindow = null;
@@ -53,25 +54,39 @@ async function findAgain({ id, name }) {
 // One request at a time, so each gets the picture it asked for.
 let asking = null;
 let queue = Promise.resolve();
-function ask(what, js) {
-  queue = queue.then(async () => {
-    if (!alive(state.overlay)) return;
+function ask(what, js, page = state.overlay) {
+  const turn = queue.then(async () => {
+    if (!alive(page)) return null;
     asking = what;
     try {
-      const tooLong = new Promise(r => setTimeout(r, 8000));
-      await Promise.race([state.overlay.webContents.executeJavaScript(js, true), tooLong]);
+      const tooLong = new Promise(r => setTimeout(r, 8000, null));
+      return await Promise.race([page.webContents.executeJavaScript(js, true), tooLong]);
     } catch (e) {
       console.error('capture', e.message);
+      return null;
+    } finally {
+      asking = null;
     }
-    asking = null;
   });
-  return queue;
+  queue = turn;
+  return turn;
 }
 
-function answer(_request, reply) {
+// The whole screen Plex is on, with everything the PC plays where Windows allows that.
+async function plexScreen(withSound) {
+  const all = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
+  const id = String(overlayDisplay().id);
+  const video = all.find(s => s.display_id === id) || all[0];
+  if (!video) return {};
+  return withSound && process.platform === 'win32' ? { video, audio: 'loopback' } : { video };
+}
+
+async function answer(request, reply) {
   const { source, player } = state;
   try {
-    if (asking === 'plex') reply(plexWindow ? { video: { id: plexWindow.id, name: plexWindow.name } } : {});
+    if (asking === 'screen') reply(await plexScreen(request.audioRequested));
+    else if (asking === 'plex')
+      reply(plexWindow ? { video: { id: plexWindow.id, name: plexWindow.name } } : {});
     else if (source?.kind === 'player' && alive(player)) reply({ video: player.webContents.mainFrame });
     else if (source?.kind === 'window') reply({ video: { id: source.id, name: source.name } });
     else reply({});
@@ -131,13 +146,11 @@ function plexLost() {
 
 function init(s) {
   settings = s;
-  // Only our overlay page may capture, and only the window picked in the app.
+  // Only our own pages may capture, and only what is picked in `answer`.
   session.defaultSession.setPermissionRequestHandler((wc, what, reply) =>
-    reply(
-      alive(state.overlay) && wc === state.overlay.webContents && ['media', 'display-capture'].includes(what),
-    ),
+    reply(wc.getURL().startsWith(PAGE_URL) && ['media', 'display-capture'].includes(what)),
   );
   session.defaultSession.setDisplayMediaRequestHandler(answer);
 }
 
-module.exports = { init, listWindows, startReaction, watchPlex, reactionLost, plexLost };
+module.exports = { init, askFor: ask, listWindows, startReaction, watchPlex, reactionLost, plexLost };

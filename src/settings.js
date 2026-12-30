@@ -26,6 +26,8 @@ const DEFAULTS = {
   setup: 'My setup',
   // Keeping Plex and the reactor's movie together. win: the Plex window to watch, '' finds it by name.
   sync: { auto: false, every: 60, trim: 0, win: '' },
+  // Recordings. folder: '' is the Videos folder.
+  record: { quality: 'good', folder: '' },
   // Where the app window was: { x, y, width, height, max }
   window: null,
 };

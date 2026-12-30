@@ -47,6 +47,12 @@ $('#rplace').onclick = () => {
   say('The layout is back where it started.');
 };
 
+/* ---- recording ---- */
+const PER_HOUR = { small: 'About 2 GB an hour', good: 'About 4 GB an hour', best: 'About 9 GB an hour' };
+$('#recq').onchange = e => set({ record: { quality: e.target.value } });
+$('#recpick').onclick = () => ro.call('pickRecordFolder');
+$('#recshow').onclick = () => ro.call('showRecordings');
+
 /* ---- help ---- */
 $('#repo').onclick = () => ro.call('repo');
 $('#scopy').onclick = async () => {
@@ -72,6 +78,7 @@ update.onclick = async () => {
 /* ---- shortcuts ---- */
 const ACTIONS = {
   sync: 'Sync now',
+  record: 'Start or stop recording',
   edit: 'Move things on the real screen',
   hide: 'Hide or show the overlay',
   play: 'Play or pause the reaction',
@@ -156,10 +163,13 @@ addEventListener(
 /* ---- draw ---- */
 let drawnKeys = '';
 let drawnDisplays = '';
-export function drawSettings({ cfg, keys, displays, version, newVersion }) {
+export function drawSettings({ cfg, keys, displays, version, newVersion, recordFolder }) {
   $('#newversion').hidden = !newVersion;
   if (newVersion) text($('#newversion'), `Get version ${newVersion}`);
   $('#updates').checked = cfg.updates;
+  $('#recq').value = cfg.record.quality;
+  text($('#recsize'), PER_HOUR[cfg.record.quality]);
+  text($('#recfolder'), recordFolder);
   for (const b of $$('[data-theme-pick]')) b.setAttribute('aria-pressed', b.dataset.themePick === cfg.theme);
 
   const list = JSON.stringify(displays);

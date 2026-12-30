@@ -19,6 +19,8 @@ const state = {
   syncStats: null,
   plexSeen: false,
   boxes: { looking: false, text: '', undo: false }, // finding the boxes
+  recording: null, // { phase: 'starting', 'on' or 'finishing', since }
+  lastRecording: null, // the file
   newVersion: null, // a version that is newer than this one
 };
 

@@ -14,6 +14,11 @@ const CALL = [
   'undoBoxes',
   'boxesFound',
   'captured',
+  'record',
+  'recorded',
+  'recordingEnded',
+  'showRecordings',
+  'pickRecordFolder',
   'edit',
   'hide',
   'hover',
@@ -61,6 +66,7 @@ const HEAR = [
   'piece',
   'plexThumb',
   'findBoxes',
+  'stopRecording',
 ];
 contextBridge.exposeInMainWorld('ro', {
   call: (ch, a) => (CALL.includes(ch) ? ipcRenderer.invoke(ch, a) : Promise.reject(new Error(ch))),
