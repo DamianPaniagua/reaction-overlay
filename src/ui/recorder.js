@@ -7,6 +7,16 @@ const KINDS = [
 ];
 let recorder = null;
 
+// Windows takes a moment to send the first picture.
+async function firstPicture(stream) {
+  const track = stream.getVideoTracks()[0].clone();
+  const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
+  const { value } = await Promise.race([reader.read(), new Promise(r => setTimeout(r, 3000, {}))]);
+  value?.close();
+  reader.cancel().catch(() => {});
+  track.stop();
+}
+
 // Called by the main program, which answers with the screen Plex is on.
 window.record = async ({ height, fps, rate }) => {
   try {
@@ -20,6 +30,7 @@ window.record = async ({ height, fps, rate }) => {
     const stream = await navigator.mediaDevices
       .getDisplayMedia(ask(plain))
       .catch(() => navigator.mediaDevices.getDisplayMedia(ask(false)));
+    await firstPicture(stream);
     const [ending, mimeType] = KINDS.find(([, type]) => MediaRecorder.isTypeSupported(type));
     recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: rate, audioBitsPerSecond: 192000 });
     let sending = Promise.resolve();

@@ -303,13 +303,13 @@ async function record() {
   settings().patch({ record: { quality: 'small', folder: path.join(dir, 'videos') } });
   await ask('record');
   if (!(await until(() => state.recording?.phase === 'on', 30))) throw new Error('did not start');
-  await sleep(4000);
+  await sleep(6000);
   await ask('record');
   if (!(await until(() => !state.recording, 40))) throw new Error('did not stop');
   // FFmpeg tells what is in the file, and then complains that it has nothing to do.
   const { stderr } = spawnSync(sync.film().exe, ['-hide_banner', '-i', state.lastRecording]);
   const [, seconds] = /Duration: 00:00:([\d.]+)/.exec(stderr) || [];
-  if (!(seconds > 3 && seconds < 12)) throw new Error(`length ${seconds}: ${stderr}`);
+  if (!(seconds > 4 && seconds < 14)) throw new Error(`length ${seconds}: ${stderr}`);
   const kinds = [...String(stderr).matchAll(/(?:Video|Audio): (\w+)/g)].map(m => m[1]).join(' and ');
   const left = fs.readdirSync(path.dirname(state.lastRecording));
   if (left.length !== 1) throw new Error('left behind: ' + left);
