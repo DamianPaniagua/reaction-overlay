@@ -18,6 +18,7 @@ Fixes for 1.2.0, and much less work for your PC in a few situations.
 
 - When the movie cannot be found, because the reactor shows something else for example, the app reads far less of your video while it looks
 - Finding the boxes no longer makes the reactor and the chat stutter
+- Newer Electron, the browser engine inside the app (45.8.3)
 
 ## 1.2.0
 
