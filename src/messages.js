@@ -62,6 +62,7 @@ function setup({ c, name }) {
   if (c === 'use') return actions.useSetup(name);
   const change = { new: 'newSetup', rename: 'renameSetup', drop: 'dropSetup' }[c];
   const result = change ? settings[change](name) : {};
+  if (c !== 'rename' && !result.error) boxes.moved();
   push();
   return result;
 }

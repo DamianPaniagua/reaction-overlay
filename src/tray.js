@@ -52,7 +52,7 @@ function drawTray({ settings, shortcuts, actions }) {
       {
         label: state.recording ? 'Stop recording' : 'Record',
         ...shown('record'),
-        enabled: !!state.source && state.recording?.phase !== 'finishing',
+        enabled: state.recording ? state.recording.phase !== 'finishing' : !!state.source,
         click: actions.record,
       },
       {

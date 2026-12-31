@@ -1,7 +1,7 @@
 {
   "name": "reaction-overlay",
   "productName": "Reaction Overlay",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Watch Patreon reactions over your own Plex, in full quality and in sync.",
   "homepage": "https://github.com/DamianPaniagua/reaction-overlay",
   "license": "GPL-3.0-only",

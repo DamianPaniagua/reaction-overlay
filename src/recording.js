@@ -10,6 +10,7 @@ const capture = require('./capture');
 const { film } = require('./plex-sync');
 
 const GB = 1024 ** 3;
+const PART = '.part'; // a recording that is not finished
 const LEAST = 0.5 * GB; // stop before the disk is full
 const QUALITY = {
   small: { height: 720, fps: 30, rate: 4e6 },
@@ -20,6 +21,7 @@ const QUALITY = {
 let settings;
 let page = null;
 let file = null; // { part, handle, size }
+let taking = false; // pieces that come after a recording ended do not belong to the next one
 let saving = null; // resolves once the file is saved
 let pageEnded = null; // tells `stop` that the page has sent everything
 let checkedAt = 0;
@@ -39,7 +41,7 @@ function fileName(dir, ending) {
   const name = `${setup} ${day} ${two(d.getHours())}.${two(d.getMinutes())}`;
   for (let i = 1; ; i++) {
     const full = path.join(dir, `${name}${i > 1 ? ` ${i}` : ''}.${ending}`);
-    if (!fs.existsSync(full)) return full;
+    if (!fs.existsSync(full) && !fs.existsSync(full + PART)) return full;
   }
 }
 function set(recording) {
@@ -64,6 +66,7 @@ async function start() {
     const opened = await openPage();
     if (stopped()) return opened.destroy();
     page = opened;
+    taking = true;
     const { height, fps, rate } = QUALITY[settings.cfg.record.quality] || QUALITY.good;
     const answer = await capture.askFor('screen', `record(${JSON.stringify({ height, fps, rate })})`, page);
     if (stopped()) return;
@@ -104,9 +107,9 @@ function piece({ data, ending }) {
   return writing;
 }
 async function write(data, ending) {
-  if (!state.recording) return;
+  if (!taking) return;
   if (!file) {
-    const part = fileName(folder(), ending) + '.part';
+    const part = fileName(folder(), ending) + PART;
     file = { part, size: 0, handle: await fs.promises.open(part, 'w') };
   }
   const bytes = Buffer.from(data);
@@ -114,7 +117,7 @@ async function write(data, ending) {
   file.size += bytes.length;
   if (Date.now() - checkedAt < 15000) return;
   checkedAt = Date.now();
-  if ((await free(folder())) < LEAST) {
+  if ((await free(path.dirname(file.part))) < LEAST) {
     note('The disk is almost full, so the recording was stopped and saved.');
     stop();
   }
@@ -125,6 +128,8 @@ function ended() {
   else save();
 }
 function failed(e) {
+  if (!taking) return;
+  taking = false;
   note(`The recording stopped: ${e.message}.`);
   save();
 }
@@ -140,22 +145,27 @@ function save(ready = Promise.resolve()) {
 async function finish() {
   if (alive(page)) page.destroy();
   page = null;
+  taking = false;
   const done = file;
   file = null;
-  if (done) {
+  try {
+    if (!done) return;
     set({ ...state.recording, phase: 'finishing' });
     await done.handle.close().catch(() => {});
-    const saved = done.part.slice(0, -'.part'.length);
-    await tidy(done, saved);
+    const saved = await tidy(done);
     state.lastRecording = saved;
     toast('Recording saved');
-    note(`Saved "${path.basename(saved)}" in ${folder()}.`);
+    note(`Saved "${path.basename(saved)}" in ${path.dirname(saved)}.`);
+  } catch (e) {
+    note(`The recording could not be saved: ${e.message}.`);
+  } finally {
+    set(null);
   }
-  set(null);
 }
 // A recording written piece by piece has no length and cannot be searched well. FFmpeg copies it into a
 // proper file, without changing the picture. When that is not possible the recording is kept as it is.
-async function tidy({ part, size }, saved) {
+async function tidy({ part, size }) {
+  const saved = part.slice(0, -PART.length);
   const proper = saved.replace(/(\.\w+)$/, '.tidy$1');
   try {
     if ((await free(path.dirname(saved))) < size * 1.1 + LEAST) throw new Error('not enough room for a copy');
@@ -167,8 +177,26 @@ async function tidy({ part, size }, saved) {
     await fs.promises.rm(proper, { force: true });
     await fs.promises.rename(part, saved);
   }
+  return saved;
+}
+// The app or the PC stopped in the middle of a recording. What was written until then still plays.
+async function recover() {
+  if (state.recording) return;
+  const dir = folder();
+  for (const name of await fs.promises.readdir(dir).catch(() => [])) {
+    if (!/\.(mp4|webm)\.part$/.test(name)) continue;
+    const part = path.join(dir, name);
+    try {
+      const { size } = await fs.promises.stat(part);
+      if (!size) await fs.promises.unlink(part);
+      else note(`Saved a recording that was cut off: "${path.basename(await tidy({ part, size }))}".`);
+    } catch (e) {
+      console.warn('recording not recovered:', e.message);
+    }
+  }
 }
 async function drop() {
+  taking = false;
   if (alive(page)) page.destroy();
   page = null;
   await file?.handle.close().catch(() => {});
@@ -186,6 +214,7 @@ async function showFolder() {
 
 module.exports = {
   init: s => (settings = s),
+  recover,
   start,
   stop,
   toggle,

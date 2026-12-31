@@ -51,13 +51,18 @@ function undo() {
   if (before) settings.patch({ crop: before });
   moved();
 }
-// Someone placed a box by hand, so leave them alone from now on.
+// Someone placed a box by hand, or chose another setup, so leave the boxes alone from now on.
 function moved() {
   tried = true;
   before = null;
   stop();
   state.boxes = { looking: false, text: '', undo: false };
   push();
+}
+// The video now fills the player, or no longer does. Boxes that were found before are in the wrong place.
+function layoutChanged() {
+  if (state.boxes.looking) look(state.boxes.patient);
+  else if (before) look(true);
 }
 
 module.exports = {
@@ -72,4 +77,5 @@ module.exports = {
   found,
   undo,
   moved,
+  layoutChanged,
 };

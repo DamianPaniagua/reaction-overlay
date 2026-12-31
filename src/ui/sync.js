@@ -71,6 +71,7 @@ export class Sync {
     this.soon = false; // something happened, so that check should not wait
     this.misses = 0; // checks in a row that found nothing
     this.glanceAt = 0;
+    this.checkedAt = 0;
     this.lag = null; // how late the Plex picture reaches us. Known: glances work.
     this.looks = []; // how late it was in the last three glances
     this.plexBox = null; // the part of the Plex window that the Movie box shows
@@ -125,12 +126,12 @@ export class Sync {
       this.reaction.push(this.reactionClock + (t - this.time) * this.rate, picture);
   }
   onPlex(t, picture) {
+    this.lastPlex = { t, picture };
     if (this.film.ready) {
       if (this.plex.playing && !this.landing) this.plexTrack.push(this.plexClock(t), picture); // for glances
       return;
     }
     this.plexMotion.push(t, picture);
-    this.lastPlex = { t, picture };
     if (this.plex.playing || !this.plex.kind)
       this.plexTrack.push(this.plexClock(t) + (this.exact ? 0 : t - this.time), picture);
   }
@@ -145,6 +146,7 @@ export class Sync {
       if (film.ready) {
         this.plexTrack.clear();
         this.shift = null;
+        this.checkSoon(this.time, 1);
       }
     }
     if (!this.want) return;
@@ -175,6 +177,7 @@ export class Sync {
     this.release();
     this.setRate(1);
     this.setSpeed(1);
+    this.misses = 0;
     this.checkAt = 0;
   }
   setPlay(play, t = this.time) {
@@ -199,6 +202,8 @@ export class Sync {
       this.keys = null;
       this.plexBox = null;
       this.held = null;
+      this.misses = 0;
+      this.checkSoon(t, 3); // the next episode, most likely
       return;
     }
     if (this.plex.kind === 'windows' && news.jumped) {
@@ -252,6 +257,7 @@ export class Sync {
   now() {
     this.cancelSearch();
     this.want = { manual: true, twice: true, until: this.time + 40, round: 0 };
+    this.misses = 0;
     this.tryAt = 0;
     this.landing = null;
     this.jumped = false;
@@ -308,6 +314,7 @@ export class Sync {
 
   /* ---- finding the scene in the video file itself ---- */
   cancelSearch() {
+    this.fresh = false;
     this.searchId++;
     this.searching = false;
   }
@@ -342,10 +349,20 @@ export class Sync {
     return found.shift;
   }
   async quickLook(shift) {
+    const { found } = await this.glimpse(shift);
+    return found.ok ? found.shift : null;
+  }
+  async glimpse(shift) {
     const recent = this.reaction.tail(4.6);
     const part = await this.read('light', recent.first() + shift - 0.5, recent.last() + shift + 0.5);
     const found = part ? match(recent, part, [4], this.filmBox, true) : { ok: false };
-    return found.ok ? found.shift : null;
+    return { recent, part, found };
+  }
+  // Is a likely place worth reading in full? Most are not, and reading is what costs the most.
+  async promising(shift) {
+    const { recent, part, found } = await this.glimpse(shift);
+    if (!part) return false;
+    return found.ok || found.why !== 'none' || fitBox(recent, part, shift)?.look > 0.68;
   }
   // The file's key pictures from one moment to another, in pieces. What was read stays, so looking again
   // does not read it again.
@@ -404,7 +421,9 @@ export class Sync {
     }
     const middle = this.plexClock(this.time);
     const tried = [];
-    for (const reach of want.again ? REACH.slice(0, 1) : REACH) {
+    // Again and again without luck: then it is not worth looking far and wide.
+    const near = want.again || this.misses > 1;
+    for (const reach of near ? REACH.slice(0, 1) : REACH) {
       if (!live()) return null;
       const [from, to] = [Math.max(0, middle - reach), middle + reach];
       const known = this.keys && from >= this.keys.from && to <= this.keys.to;
@@ -417,13 +436,16 @@ export class Sync {
       const places = this.likelyPlaces(parts, from, to).filter(
         p => !tried.some(t => Math.abs(t - p.shift) < 0.05),
       );
-      for (const { shift } of places.slice(0, 5)) {
+      for (const [i, { shift }] of places.slice(0, want.manual || !this.misses ? 5 : 3).entries()) {
         if (!live()) return null;
         tried.push(shift);
+        const first = i === 0 && !this.misses; // mostly the right one, so do not lose time on it
+        if (!first && !(await this.promising(shift))) continue;
+        if (!live()) return null;
         const found = await this.closeUp(shift);
         if (found != null) return found;
       }
-      if (places[0]?.score > 0.7 && live()) {
+      if (places[0]?.score > 0.7 && live() && (await this.promising(places[0].shift)) && live()) {
         const found = await this.closeUp(places[0].shift, { long: true });
         if (found != null) return found;
       }
@@ -446,7 +468,12 @@ export class Sync {
     if (!live()) return;
     this.searching = false;
     this.tryAt = this.time + 2;
-    if (shift == null) return want.calm && this.finish(15);
+    if (shift == null) {
+      want.failed = (want.failed || 0) + 1;
+      if (want.calm) this.finish(15);
+      else if (!want.manual && want.failed >= 2) this.lost(); // by itself it tries again later
+      return;
+    }
     this.shift = shift;
     this.fresh = true;
     this.tryAt = 0;
@@ -660,10 +687,9 @@ export class Sync {
       if (this.shift == null) this.say('find', 'Looking for the scene');
     }
     if (!this.want || this.held || this.eased || t < this.tryAt) return;
-    if (this.fresh) {
-      this.fresh = false;
-      return this.correct(t);
-    }
+    const { fresh } = this;
+    this.fresh = false;
+    if (fresh && this.shift != null) return this.correct(t);
     if (this.searching) return;
     if (t > this.want.until) return this.lost();
     const waiting = this.notReady(t);
@@ -689,8 +715,9 @@ export class Sync {
   }
   // Without the file, compare what both windows have shown so far.
   compareWindows(t) {
-    this.tryAt = t + 0.6;
     const { want } = this;
+    want.tries = (want.tries || 0) + 1;
+    this.tryAt = t + (want.tries > 5 ? 2 : 0.6); // each try compares everything seen so far
     const found = match(this.reaction, this.plexTrack);
     this.why = found.why;
     if (!found.ok) return;
@@ -778,8 +805,9 @@ export class Sync {
     if (this.shift != null && again)
       return this.finish(20, 'ok', 'In sync, but this scene was too plain to check twice', manual);
     // Go on with the clocks and look again, less and less often.
-    if (this.shift != null && !manual) return this.finish(Math.min(CHECK, 10 * 2 ** this.misses++));
-    this.finish(10, 'stuck', this.whyLost(), manual);
+    const wait = 10 * 2 ** this.misses++;
+    if (this.shift != null && !manual) return this.finish(Math.min(CHECK, wait));
+    this.finish(Math.min(30, wait), 'stuck', this.whyLost(), manual);
   }
   whyLost() {
     const { ready, text = '' } = this.film;

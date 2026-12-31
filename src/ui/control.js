@@ -75,7 +75,7 @@ function drawRecording() {
     finishing: 'Saving',
   };
   text(button, words[phase] || 'Record');
-  button.disabled = !source || phase === 'finishing';
+  button.disabled = (!source && !recording) || phase === 'finishing'; // it can always be stopped
   button.classList.toggle('on', phase === 'on');
 }
 setInterval(() => app.state?.recording && drawRecording(), 1000);

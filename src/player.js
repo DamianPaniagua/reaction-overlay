@@ -147,7 +147,9 @@ async function inPage(command, value) {
 }
 
 function tellPlay(play) {
+  const was = state.play;
   state.play = play;
+  if (was && play && was.filled !== play.filled) boxes.layoutChanged();
   send(state.control, 'play', play);
   send(state.overlay, 'play', play);
 }

@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.2.1
+
+Fixes for 1.2.0, and much less work for your PC in a few situations.
+
+**Fixed**
+
+- **The sync check every 5 seconds** did not work when Plex was seen before its video could be read, which is the usual order. It fell back to once a minute
+- The next episode in Plex is now synced by itself within seconds, instead of up to a minute later
+- A recording could be lost, with the button stuck on Saving, when the PC was too busy to finish the one before it
+- A recording that was cut off by a crash or a power cut is now saved at the next start
+- A recording can always be stopped with the button, also after the reaction was closed
+- **Undo** after finding the boxes no longer changes another setup
+- The boxes are looked for again when the video starts to fill the window
+
+**Better**
+
+- When the movie cannot be found, because the reactor shows something else for example, the app reads far less of your video while it looks
+- Finding the boxes no longer makes the reactor and the chat stutter
+
 ## 1.2.0
 
 The app finds the boxes itself, can record what you watch, and keeps in sync much more closely. Your setups and settings stay.

@@ -195,3 +195,52 @@ for (const jump of [0.4, -0.6, 3, -20, 45])
     assert.ok(since - 60 < 32, `took ${(since - 60).toFixed(1)} s`);
     console.log(`jump ${jump}: together again after ${(since - 60).toFixed(1)} s, off ${off.toFixed(3)}`);
   });
+test('the two pictures are compared, also when the file could be read only later', async () => {
+  let clear = 0;
+  await play({
+    seconds: 70,
+    plexFrom: 60,
+    at: T => 60 + T,
+    screen: true,
+    before: s => {
+      s.setFilm({ ready: false, text: 'Opening the video' });
+      auto(s);
+      const compare = s.compareScreens.bind(s);
+      s.compareScreens = (...tracks) => {
+        const found = compare(...tracks);
+        if (found.ok) clear++;
+        return found;
+      };
+    },
+    during: (s, T) => {
+      if (T > 6 && !s.film.ready) s.setFilm({ ready: true });
+    },
+  });
+  assert.ok(clear >= 4, `only ${clear} clear answers`);
+});
+test('the next episode is found by itself', async () => {
+  let started = false;
+  const at = T => (T < 50 ? 60 + T : 300 + T);
+  const { off, sync } = await play({
+    seconds: 80,
+    plexFrom: 60,
+    at,
+    screen: true,
+    before: auto,
+    during: (s, T, plex) => {
+      if (T < 50 || started) return;
+      started = true;
+      plex.pos = at(T) - 5;
+      s.setPlex({ file: 'one', pos: plex.pos }, 1e6 + T);
+      s.setPlex({ file: 'two', pos: plex.pos }, 1e6 + T);
+      s.setFilm({ ready: false, text: 'Opening the video' });
+      s.setFilm({ ready: true });
+    },
+  });
+  assert.ok(Math.abs(off) < 0.15, `${off} ${sync.text}`);
+});
+test('a movie that is not there does not keep the PC busy', async () => {
+  const { reads, said } = await play({ seconds: 180, plexFrom: 60, at: T => 5000 + 3 * T, before: auto });
+  assert.ok(videoRead(reads) < 260, `read ${videoRead(reads).toFixed(0)} s of video`);
+  assert.ok(!said.some(s => s.startsWith('In sync')), said.join(' | '));
+});

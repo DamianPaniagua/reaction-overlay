@@ -92,6 +92,7 @@ async function answer(request, reply) {
     else reply({});
   } catch (e) {
     console.error('capture', e.message);
+    reply({}); // without an answer the page would wait for nothing
   }
 }
 

@@ -89,7 +89,7 @@ async function nudge(seconds) {
 const louder = by => player.volume((state.play ? state.play.vol : 1) + by);
 function useSetup(name) {
   if (!settings.useSetup(name)) return;
-  push();
+  boxes.moved();
   toast(name);
 }
 const actions = {
@@ -157,10 +157,11 @@ app.whenReady().then(() => {
 
   windows.createOverlay();
   windows.createControl(() => app.quit());
-  if (!undamaged)
-    state.control.webContents.once('did-finish-load', () =>
-      note('Your settings file was damaged, so the app starts fresh. A copy of the old one was kept.'),
-    );
+  state.control.webContents.once('did-finish-load', () => {
+    if (!undamaged)
+      note('Your settings file was damaged, so the app starts fresh. A copy of the old one was kept.');
+    recording.recover();
+  });
   shortcuts.register();
   makeTray(windows.ICON, windows.openApp);
   watchUpdates(settings);
