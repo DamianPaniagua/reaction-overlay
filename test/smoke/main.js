@@ -380,16 +380,23 @@ async function realServices() {
     });
   await tell('a Twitch chat', () => listenTo(new TwitchChat('xqc')));
   await tell('a Kick channel', async () => JSON.stringify(await findKick('xqc')));
-  await tell('where the Kick chat is', async () => {
-    const answer = await get('https://web.kick.com/api/v1/realtime/connection', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: '{"accepted_providers":["pusher"]}',
+  let asked = '';
+  const server = () =>
+    findServer(async (url, options) => {
+      const answer = await get(url, options);
+      asked = `${answer.status} ${(await answer.clone().text()).slice(0, 300)}`;
+      return answer;
     });
-    return `${answer.status} ${(await answer.text()).slice(0, 300)}`;
-  });
-  const server = () => findServer(get);
-  await tell('a Kick chat', () => listenTo(new KickChat('xqc', { find: findKick, server })));
+  await tell('where the Kick chat is', async () => `${await server()}  ${asked}`);
+  // A channel that is live now, so that someone writes something.
+  const top = 'https://web.kick.com/api/v1/livestreams?limit=1&sort=viewer_count_desc';
+  const live = await get(top)
+    .then(r => r.text())
+    .catch(e => e.message);
+  const name =
+    /"channel":\{[^}]*?"slug":"([^"]+)"/.exec(live)?.[1] || /"slug":"([^"]+)"/.exec(live)?.[1] || 'xqc';
+  console.log(`info  live on Kick  ${name}  ${live.slice(0, 200)}`);
+  await tell('a Kick chat', () => listenTo(new KickChat(name, { find: findKick, server })));
 }
 function listenTo(chat) {
   return new Promise(done => {
@@ -413,6 +420,7 @@ async function record() {
   if (!(await until(() => state.recording?.phase === 'on', 30))) throw new Error('did not start');
   await sleep(4000);
   await ask('recordPause');
+  if (!(await ask('begin', 'chat')).error) throw new Error('left while recording');
   await sleep(3000);
   await ask('recordPause');
   await sleep(4000);

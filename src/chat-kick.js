@@ -1,6 +1,7 @@
 'use strict';
 // Reads the chat of a Kick channel, the same way the Kick website does. Kick has no official way for this, so
 // it may stop working one day. Then the app shows Kick's own chat page instead.
+const { randomUUID } = require('crypto');
 const { EventEmitter } = require('events');
 const { Socket } = require('./socket');
 
@@ -36,7 +37,10 @@ async function findServer(fetch) {
     const answer = await fetch(ASK, {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ accepted_providers: ['pusher'] }),
+      body: JSON.stringify({
+        client: { id: randomUUID(), type: 'web' },
+        capabilities: { accepted_providers: [{ provider: 'pusher' }] },
+      }),
       signal: AbortSignal.timeout(8000),
     });
     return address(findKey(await answer.json()) || LAST_KNOWN);

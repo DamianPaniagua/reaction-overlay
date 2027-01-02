@@ -33,7 +33,9 @@ function follow() {
   push();
 }
 
+const BUSY = { error: 'Stop the recording first.' };
 function begin(id) {
+  if (state.recording) return BUSY;
   if (!settings.usePreset(id)) return { error: 'This preset does not exist.' };
   release();
   follow();
@@ -70,6 +72,8 @@ function watch({ url = '', chat: given = '' }) {
 // A template brings its layout and its chat. What is playing now stays, when it still fits.
 function useTemplate(name) {
   const before = now().reaction;
+  const after = preset(settings.setups.get(name)?.preset).reaction;
+  if (state.recording && before !== after) return BUSY;
   settings.useSetup(name);
   const { reaction } = now();
   if (state.source && before !== reaction) release();

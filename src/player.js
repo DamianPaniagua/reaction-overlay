@@ -72,8 +72,9 @@ function createPlayer() {
   state.player = player;
 }
 
+// Not close(), because a website can refuse that.
 function close() {
-  if (alive(state.player)) state.player.close();
+  if (alive(state.player)) state.player.destroy();
 }
 
 function open(raw, settings) {

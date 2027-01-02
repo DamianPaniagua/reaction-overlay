@@ -42,7 +42,8 @@ async function usePreset({ id, reaction }) {
   }
 }
 async function useTemplate({ name, preset }) {
-  await ro.call('setup', { c: 'use', name });
+  const result = await ro.call('setup', { c: 'use', name });
+  if (result.error) return sayError(result);
   redraw(await ro.call('state'));
   const { reaction } = app.state.presets.find(p => p.id === preset);
   go(reaction && !app.state.source ? 'reaction' : null);

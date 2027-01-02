@@ -149,12 +149,18 @@ test('asks Kick for the key of today, and only uses one that looks like a key', 
   const answers =
     body =>
     async (_url, { method, body: sent }) => {
-      assert.deepEqual([method, JSON.parse(sent)], ['POST', { accepted_providers: ['pusher'] }]);
+      const { client, capabilities } = JSON.parse(sent);
+      assert.deepEqual([method, client.type], ['POST', 'web']);
+      assert.deepEqual(capabilities.accepted_providers, [{ provider: 'pusher' }]);
       return { json: async () => body };
     };
   const host = async body => new URL(await findServer(answers(body))).host;
   const key = 'abcdef0123456789abcd';
-  const found = await findServer(answers({ data: { credentials: { app_key: key, cluster: 'eu' } } }));
+  const found = await findServer(
+    answers({
+      data: { connections: [{ provider: 'pusher', credentials: { app_key: key, cluster: 'eu' } }] },
+    }),
+  );
   assert.match(found, /^wss:\/\/ws-eu\.pusher\.com\/app\/abcdef/);
   assert.equal(await host({ app_key: key, cluster: 'eu.example.com/' }), 'ws-us2.pusher.com');
   assert.equal(await host(null), 'ws-us2.pusher.com');

@@ -1,5 +1,5 @@
 // Templates: a layout for each reactor on each platform. The menu in the top bar, and the button to save one.
-import { $, app, text } from './page.js';
+import { $, app, sayError, text } from './page.js';
 import { ask } from './ask.js';
 import { menuAt, item, rule } from './menu.js';
 import { home } from './pick.js';
@@ -48,7 +48,8 @@ $('#setupbtn').onclick = e => {
   const { setups, cfg } = app.state;
   const templates = setups.filter(s => s.reactor);
   const menu = menuAt(left, bottom + 6, m => {
-    for (const { name } of templates) item(m, name, () => call('use', { name }), { on: name === cfg.setup });
+    for (const { name } of templates)
+      item(m, name, () => call('use', { name }).then(sayError), { on: name === cfg.setup });
     if (templates.length) rule(m);
     item(m, 'Save as a new template', askSave);
     if (cfg.reactor) {
