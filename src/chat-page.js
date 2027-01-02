@@ -121,18 +121,23 @@ async function findKick(name) {
   const win = new BrowserWindow({ show: false, webPreferences: SAFE });
   win.webContents.setAudioMuted(true);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  try {
-    let status = 0;
-    win.webContents.on('did-navigate', (_e, _url, code) => (status = code));
+  let status = 0;
+  win.webContents.on('did-navigate', (_e, _url, code) => (status = code));
+  const look = async slug => {
     const tooLong = new Promise((_ok, no) => setTimeout(no, 15000, new Error('no answer')));
     await Promise.race([
-      win.loadURL(`https://kick.com/api/v2/channels/${encodeURIComponent(name)}`),
+      win.loadURL(`https://kick.com/api/v2/channels/${encodeURIComponent(slug)}`),
       tooLong,
     ]);
     if (status === 404) return null;
     const text = await win.webContents.executeJavaScript('document.body.innerText');
     const { user_id: user, chatroom } = JSON.parse(text);
     return chatroom?.id && user ? { room: chatroom.id, user } : undefined;
+  };
+  try {
+    // In addresses Kick writes a hyphen where a name has an underscore.
+    const found = await look(name);
+    return found === null && name.includes('_') ? await look(name.replaceAll('_', '-')) : found;
   } finally {
     if (alive(win)) win.destroy();
   }

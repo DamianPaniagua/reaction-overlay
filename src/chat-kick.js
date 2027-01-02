@@ -4,8 +4,8 @@
 const { EventEmitter } = require('events');
 const { Socket } = require('./socket');
 
-const SERVER =
-  'wss://ws-us2.pusher.com/app/32cbd69e4b950bf97679?protocol=7&client=js&version=8.4.0&flash=false';
+const ASK = 'https://web.kick.com/api/v1/realtime/connection';
+const LAST_KNOWN = { app_key: '34bf7a0ff419a2a775b9', cluster: 'us2' }; // in January 2027
 const PICTURE = id => `https://files.kick.com/emotes/${id}/fullsize`;
 const JOINED = 12; // seconds
 
@@ -21,6 +21,29 @@ function splitEmotes(text) {
   if (at < text.length) parts.push(text.slice(at));
   return parts;
 }
+// Kick's chat runs at Pusher, under a key that Kick changes now and then. Its website asks for the one of today,
+// and so does this. What comes back ends up in an address, so it has to look like a key.
+function findKey(answer) {
+  if (!answer || typeof answer !== 'object') return null;
+  const { app_key: key, cluster } = answer;
+  if (/^[a-z0-9]{10,64}$/i.test(key) && /^[a-z0-9-]{2,20}$/i.test(cluster)) return answer;
+  return Object.values(answer).reduce((found, inner) => found || findKey(inner), null);
+}
+const address = ({ app_key: key, cluster }) =>
+  `wss://ws-${cluster}.pusher.com/app/${key}?protocol=7&client=js&version=8.4.0&flash=false`;
+async function findServer(fetch) {
+  try {
+    const answer = await fetch(ASK, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ accepted_providers: ['pusher'] }),
+      signal: AbortSignal.timeout(8000),
+    });
+    return address(findKey(await answer.json()) || LAST_KNOWN);
+  } catch {
+    return address(LAST_KNOWN);
+  }
+}
 const read = data => {
   try {
     return typeof data === 'string' ? JSON.parse(data) : data || {};
@@ -30,12 +53,13 @@ const read = data => {
 };
 
 // find(name) gives { room, user }, the numbers Kick knows the channel by, or null when there is none.
+// server() gives the address of the chat.
 // Emits the same as the Twitch chat, and 'broken' when Kick does not answer the way it used to.
 class KickChat extends EventEmitter {
-  constructor(name, { find, server = SERVER, unit } = {}) {
+  constructor(name, { find, server, unit } = {}) {
     super();
-    Object.assign(this, { name, find, unit: unit || 1000, stopped: false });
-    this.socket = new Socket(server, { hello: '{"event":"pusher:ping","data":{}}', unit });
+    Object.assign(this, { name, find, server, unit: unit || 1000, stopped: false });
+    this.socket = new Socket('', { hello: '{"event":"pusher:ping","data":{}}', unit });
     this.socket.on('text', text => this.heard(read(text)));
     this.socket.on('lost', () => this.emit('lost'));
   }
@@ -45,6 +69,8 @@ class KickChat extends EventEmitter {
     if (channel === null) return this.emit('missing');
     if (!channel) return this.emit('broken');
     this.channel = channel;
+    this.socket.url = await this.server();
+    if (this.stopped) return;
     this.socket.start();
     this.waiting = setTimeout(() => this.emit('broken'), JOINED * this.unit);
   }
@@ -84,4 +110,4 @@ class KickChat extends EventEmitter {
     });
   }
 }
-module.exports = { KickChat, splitEmotes };
+module.exports = { KickChat, findServer };

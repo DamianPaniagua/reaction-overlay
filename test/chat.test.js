@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { TwitchChat, parseLine, splitEmotes } = require('../src/chat-twitch');
-const { KickChat } = require('../src/chat-kick');
+const { KickChat, findServer } = require('../src/chat-kick');
 const { loadEmotes, withEmotes, mayLoad } = require('../src/emotes');
 const { socketServer } = require('./servers');
 
@@ -116,8 +116,8 @@ test('reads a Kick chat with its emotes and removals', async () => {
     },
   });
   const chat = new KickChat('juno', {
+    server: async () => server.url,
     find: async () => ({ room: 7, user: 9 }),
-    server: server.url,
     unit: 20,
   });
   const { of } = listen(chat);
@@ -144,6 +144,24 @@ test('reads a Kick chat with its emotes and removals', async () => {
   assert.deepEqual(of('remove'), [{ id: 'a' }, { user: 'Ana' }, {}]);
   chat.stop();
   server.close();
+});
+test('asks Kick for the key of today, and only uses one that looks like a key', async () => {
+  const answers =
+    body =>
+    async (_url, { method, body: sent }) => {
+      assert.deepEqual([method, JSON.parse(sent)], ['POST', { accepted_providers: ['pusher'] }]);
+      return { json: async () => body };
+    };
+  const host = async body => new URL(await findServer(answers(body))).host;
+  const key = 'abcdef0123456789abcd';
+  const found = await findServer(answers({ data: { credentials: { app_key: key, cluster: 'eu' } } }));
+  assert.match(found, /^wss:\/\/ws-eu\.pusher\.com\/app\/abcdef/);
+  assert.equal(await host({ app_key: key, cluster: 'eu.example.com/' }), 'ws-us2.pusher.com');
+  assert.equal(await host(null), 'ws-us2.pusher.com');
+  const offline = await findServer(async () => {
+    throw new Error('offline');
+  });
+  assert.match(offline, /^wss:\/\/ws-us2\.pusher\.com\/app\/\w+\?/);
 });
 test('tells a missing Kick channel from a Kick that changed', async () => {
   for (const [find, outcome] of [

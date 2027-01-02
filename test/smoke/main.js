@@ -28,7 +28,7 @@ app.on('web-contents-created', (_e, w) =>
   }),
 );
 const { state, sync, player, actions, settings } = require('../../src/main.js');
-const { KickChat } = require('../../src/chat-kick');
+const { KickChat, findServer } = require('../../src/chat-kick');
 const { TwitchChat } = require('../../src/chat-twitch');
 const { loadEmotes } = require('../../src/emotes');
 const { findKick } = require('../../src/chat-page');
@@ -380,7 +380,16 @@ async function realServices() {
     });
   await tell('a Twitch chat', () => listenTo(new TwitchChat('xqc')));
   await tell('a Kick channel', async () => JSON.stringify(await findKick('xqc')));
-  await tell('a Kick chat', () => listenTo(new KickChat('xqc', { find: findKick })));
+  await tell('where the Kick chat is', async () => {
+    const answer = await get('https://web.kick.com/api/v1/realtime/connection', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{"accepted_providers":["pusher"]}',
+    });
+    return `${answer.status} ${(await answer.text()).slice(0, 300)}`;
+  });
+  const server = () => findServer(get);
+  await tell('a Kick chat', () => listenTo(new KickChat('xqc', { find: findKick, server })));
 }
 function listenTo(chat) {
   return new Promise(done => {

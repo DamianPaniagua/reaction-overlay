@@ -4,7 +4,7 @@ const { net } = require('electron');
 const { state, events, send, toast, push } = require('./state');
 const { parseChat } = require('./presets');
 const { TwitchChat } = require('./chat-twitch');
-const { KickChat } = require('./chat-kick');
+const { KickChat, findServer } = require('./chat-kick');
 const { loadEmotes, withEmotes } = require('./emotes');
 const page = require('./chat-page');
 
@@ -12,6 +12,7 @@ const KEPT = 60; // messages, also for when the overlay page loads again
 const EVERY = 120; // milliseconds between two deliveries, so a busy chat does not redraw all the time
 const MOST_WAITING = 5000; // messages, with a delay in a very busy chat
 const AGAIN = 10 * 60 * 1000; // look for new emotes this often
+const get = (url, options) => net.fetch(url, options);
 const SITE = { twitch: 'Twitch', kick: 'Kick' };
 
 let settings;
@@ -87,7 +88,7 @@ function stop() {
   remove({});
 }
 async function emotes(mine, channel) {
-  const { words, count7tv, failed } = await loadEmotes(channel, (url, options) => net.fetch(url, options));
+  const { words, count7tv, failed } = await loadEmotes(channel, get);
   if (current !== mine) return;
   // A service that is down for a moment does not take away the emotes that are already there.
   mine.words = failed.length ? new Map([...mine.words, ...words]) : words;
@@ -114,7 +115,9 @@ function follow() {
   const where = `${chat.name} on ${site}`;
   say('connecting', `Connecting to ${where}`);
   mine.chat =
-    chat.kind === 'twitch' ? new TwitchChat(chat.name) : new KickChat(chat.name, { find: page.findKick });
+    chat.kind === 'twitch'
+      ? new TwitchChat(chat.name)
+      : new KickChat(chat.name, { find: page.findKick, server: () => findServer(get) });
   const joined = () => say('on', `Live chat of ${where}`);
   mine.chat.on('joined', ({ id }) => {
     joined();
@@ -128,7 +131,11 @@ function follow() {
     add(message);
   });
   mine.chat.on('remove', remove);
-  mine.chat.on('lost', () => say('lost', 'The chat dropped out. Connecting again'));
+  mine.chat.on('lost', () => {
+    const again = ['on', 'lost'].includes(state.chat.phase);
+    if (again) say('lost', 'The chat dropped out. Connecting again');
+    else say('connecting', `No answer from ${site} yet. Trying again`);
+  });
   mine.chat.on('missing', () => say('missing', `There is no ${site} channel called ${chat.name}`));
   // Kick changed something. Its own chat page still works, only without the 7TV emotes.
   mine.chat.on('broken', () => {
