@@ -1,10 +1,9 @@
 // Moving things on the real screen, and the bar at the top while doing so.
 import { live } from './live.js';
 import { pieceMenu, closeMenu, menuBox } from './menu.js';
-import { moved, resized, limitPlace } from './place.js';
+import { moved, resized, scaled, limitPlace } from './place.js';
 
 const $ = s => document.querySelector(s);
-const $$ = s => [...document.querySelectorAll(s)];
 const bar = $('#bar');
 let panels = [];
 let redraw = () => {};
@@ -23,7 +22,7 @@ function pick(id) {
   for (const p of panels) p.el.classList.toggle('sel', p.id === id);
 }
 function setPlace(id, wanted) {
-  const place = limitPlace(wanted, w => panel(id).tall(w));
+  const place = limitPlace({ ...live.state.cfg.place[id], ...wanted }, w => panel(id).tall(w));
   live.state.cfg.place[id] = place;
   panel(id).layout();
   redraw();
@@ -57,7 +56,7 @@ addEventListener('mousemove', e => {
   const dx = (e.clientX - drag.x) / innerWidth;
   const dy = (e.clientY - drag.y) / innerHeight;
   const { id, corner, place } = drag;
-  setPlace(id, corner ? resized(place, corner, dx, w => panel(id).tall(w)) : moved(place, dx, dy));
+  setPlace(id, corner ? resized(place, corner, dx, dy, w => panel(id).tall(w)) : moved(place, dx, dy));
 });
 addEventListener('mousedown', e => {
   if (!editing() || e.button || onBar(e) || onMenu(e)) return;
@@ -84,7 +83,7 @@ addEventListener('wheel', e => {
   const p = editing() && under(e);
   if (!p) return;
   const place = live.state.cfg.place[p.id];
-  setPlace(p.id, { ...place, w: e.deltaY < 0 ? place.w * 1.04 : place.w / 1.04 });
+  setPlace(p.id, scaled(place, -e.deltaY));
 });
 
 /* ---- the bar ---- */
@@ -94,8 +93,10 @@ $('#bopen').onclick = () => {
   ro.call('edit', false);
   ro.call('openApp');
 };
-for (const b of $$('[data-on]'))
-  b.onclick = () => setLook(b.dataset.on, { on: !live.state.cfg.look[b.dataset.on].on });
+const toggle = id => setLook(id, { on: !live.state.cfg.look[id].on });
+const chatId = () => (live.state.parts.live ? 'live' : 'chat'); // the one chat that is in use
+$('#bface').onclick = () => toggle('face');
+$('#bchat').onclick = () => toggle(chatId());
 
 const volume = $('#bvol input');
 const fill = () => volume.style.setProperty('--f', volume.value * 100 + '%');
@@ -108,7 +109,7 @@ volume.oninput = () => {
 
 const BADGE = { ok: 'ok', stuck: 'warn', find: 'info', move: 'info', wait: 'info' };
 export function drawBar() {
-  const { cfg, sync, source, play } = live.state;
+  const { cfg, sync, source, play, parts } = live.state;
   const { phase, text } = sync.msg;
   document.documentElement.dataset.theme = cfg.theme;
   $('#msg').textContent = !sync.kind
@@ -118,7 +119,10 @@ export function drawBar() {
       : 'Not synced yet';
   const roughly = phase === 'ok' && text.startsWith('About');
   $('#msg').className = 'badge ' + ((sync.kind && (roughly ? 'info' : BADGE[phase])) || '');
-  for (const b of $$('[data-on]')) b.setAttribute('aria-pressed', cfg.look[b.dataset.on].on);
+  for (const el of [$('#bsync'), $('#msg'), $('#bsynchr')]) el.hidden = !parts.plex;
+  $('#bface').hidden = !parts.face;
+  $('#bface').setAttribute('aria-pressed', cfg.look.face.on);
+  $('#bchat').setAttribute('aria-pressed', cfg.look[chatId()].on);
   const own = source?.kind === 'player' && play;
   $('#bvol').hidden = $('#bvolhr').hidden = !own;
   if (own && document.activeElement !== volume) {
@@ -129,6 +133,8 @@ export function drawBar() {
 
 export function showEditing() {
   document.body.classList.toggle('edit', editing());
+  const { parts } = live.state;
+  if (!parts[picked]) pick(parts.face ? 'face' : chatId());
   if (editing()) return;
   drag = null;
   hovering = false;

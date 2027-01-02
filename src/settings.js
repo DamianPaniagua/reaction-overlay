@@ -1,9 +1,17 @@
 'use strict';
 // Everything that is remembered between runs, in one small file.
 const fs = require('fs');
+const { PRESETS, PLATFORMS, preset, platformOf } = require('./presets');
 
 const DEFAULTS = {
-  url: '',
+  // What is being watched, see presets.js. chatFrom: 'picture' or 'live'.
+  preset: PRESETS[0].id,
+  chatFrom: 'picture',
+  url: '', // the reaction or the stream
+  chat: '', // the channel or page the live chat comes from
+  // Who this setup is for. Without a reactor it is not one of the saved templates.
+  reactor: '',
+  platform: '',
   displayId: null,
   // Crop boxes, as fractions of the video picture.
   crop: {
@@ -15,10 +23,14 @@ const DEFAULTS = {
   place: {
     face: { x: 0.012, y: 0.605, w: 0.21 },
     chat: { x: 0.765, y: 0.03, w: 0.225 },
+    live: { x: 0.765, y: 0.04, w: 0.225, h: 0.62 }, // the live chat can have any shape
   },
   look: {
     face: { on: true, cut: true, opacity: 1, flip: false },
     chat: { on: true, cut: true, opacity: 0.95, backdrop: 0.35 },
+    // size: of the writing, in pixels on a screen 1080 high. cut: only for a chat that is a web page.
+    // delay: seconds the chat waits, because a stream is often behind it.
+    live: { on: true, cut: true, opacity: 1, backdrop: 0.45, size: 20, moving: true, delay: 0 },
   },
   theme: 'dark',
   updates: true, // look for new versions by itself
@@ -31,7 +43,7 @@ const DEFAULTS = {
   // Where the app window was: { x, y, width, height, max }
   window: null,
 };
-const PARTS = ['crop', 'place', 'look'];
+const PARTS = ['crop', 'place', 'look', 'preset', 'chatFrom', 'url', 'chat', 'reactor', 'platform'];
 
 const clone = o => JSON.parse(JSON.stringify(o));
 const pickParts = o => clone(Object.fromEntries(PARTS.map(k => [k, o[k]])));
@@ -58,7 +70,7 @@ class Settings {
   constructor(file) {
     this.file = file;
     this.cfg = clone(DEFAULTS);
-    this.setups = new Map(); // name -> { crop, place, look }, one for each streamer
+    this.setups = new Map(); // name -> its PARTS, one for each reactor on each platform
     this.keys = {}; // action -> shortcut the user picked
     this.timer = null;
   }
@@ -82,8 +94,11 @@ class Settings {
     merge(this.cfg, saved);
     for (const [raw, parts] of Object.entries(saved.setups || {})) {
       const name = cleanName(raw);
-      if (name && parts && typeof parts === 'object')
-        this.setups.set(name, merge(pickParts(DEFAULTS), parts));
+      if (!name || !parts || typeof parts !== 'object') continue;
+      const setup = merge(pickParts(DEFAULTS), parts);
+      if (!('reactor' in parts)) setup.reactor = name; // from before 1.3.0
+      this.setups.set(name, setup);
+      if (name === cleanName(saved.setup) && !('reactor' in saved)) this.cfg.reactor = name;
     }
     this.keys = { ...saved.keys };
     this.cfg.setup = cleanName(this.cfg.setup) || DEFAULTS.setup;
@@ -111,6 +126,7 @@ class Settings {
   patch(p) {
     merge(this.cfg, p);
     if (!['dark', 'light'].includes(this.cfg.theme)) this.cfg.theme = DEFAULTS.theme;
+    if (!['picture', 'live'].includes(this.cfg.chatFrom)) this.cfg.chatFrom = DEFAULTS.chatFrom;
     this.save();
   }
   // The whole part, or one piece of it.
@@ -134,36 +150,69 @@ class Settings {
   checkName(raw) {
     const name = cleanName(raw);
     if (!name) return { error: 'Give it a name first.' };
-    if (this.setups.has(name)) return { error: 'You already have a setup with that name.' };
+    if (this.setups.has(name)) return { error: `You already have ${name}.` };
+    if (PRESETS.some(p => p.title === name)) return { error: 'That name is used by the app.' };
     return { name };
   }
-  newSetup(raw) {
-    const { name, error } = this.checkName(raw);
+  // "Juno on Vimeo", so the same reactor can have a template for each platform.
+  who({ reactor, platform }) {
+    reactor = cleanName(reactor);
+    platform = PLATFORMS.includes(platform) ? platform : '';
+    return { reactor, platform, name: reactor && platform ? `${reactor} on ${platform}` : reactor };
+  }
+  // A template: a copy of what is on the screen now, for one reactor on one platform.
+  newSetup(given) {
+    const { reactor, platform, name: wanted } = this.who(given);
+    const { name, error } = this.checkName(wanted);
     if (error) return { error };
     this.keep();
-    this.cfg.setup = name;
+    Object.assign(this.cfg, { setup: name, reactor, platform });
     this.save();
     this.keep();
     return {};
   }
-  renameSetup(raw) {
+  renameSetup(given) {
     const old = this.cfg.setup;
-    if (cleanName(raw) === old) return {};
-    const { name, error } = this.checkName(raw);
-    if (error) return { error };
-    this.setups = new Map([...this.setups].map(([k, v]) => [k === old ? name : k, v]));
-    this.cfg.setup = name;
+    const { reactor, platform, name: wanted } = this.who(given);
+    if (wanted !== old) {
+      const { name, error } = this.checkName(wanted);
+      if (error) return { error };
+      this.setups = new Map([...this.setups].map(([k, v]) => [k === old ? name : k, v]));
+      this.cfg.setup = name;
+    }
+    Object.assign(this.cfg, { reactor, platform });
+    this.keep();
     this.save();
     return {};
   }
-  dropSetup() {
-    const names = [...this.setups.keys()];
-    if (names.length < 2) return {};
-    const gone = this.cfg.setup;
-    const at = names.indexOf(gone);
-    this.useSetup(names[at ? at - 1 : 1]);
-    this.setups.delete(gone);
-    return {};
+  // Start without a template. Every preset keeps its own last layout, so it never changes a template.
+  usePreset(id) {
+    const { title, chat, id: known } = preset(id);
+    if (known !== id) return false;
+    this.keep();
+    const fresh = { ...pickParts(DEFAULTS), preset: id, chatFrom: chat };
+    const last = this.setups.get(title);
+    Object.assign(this.cfg, clone(last && !last.reactor ? last : fresh), { setup: title });
+    this.keep();
+    this.save();
+    return true;
+  }
+  // For the app window. The ones with a reactor are the templates.
+  list() {
+    this.keep();
+    return [...this.setups].map(([name, s]) => ({
+      name,
+      reactor: s.reactor,
+      platform: s.platform || platformOf(s.url),
+      preset: s.preset,
+      chatFrom: s.chatFrom,
+      place: s.place,
+    }));
+  }
+  // Never the one in use.
+  dropSetup(name) {
+    if (name !== this.cfg.setup) this.setups.delete(name);
+    this.save();
   }
 }
 

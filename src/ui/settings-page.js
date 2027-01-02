@@ -1,5 +1,6 @@
 // The settings window: Plex, screen, shortcuts and help.
 import { $, $$, app, say, sayError, set, signed, text } from './page.js';
+import { ask } from './ask.js';
 import { display } from './pictures.js';
 
 const dialog = $('#settings');
@@ -10,6 +11,7 @@ function open(page) {
   for (const b of $$('[data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === page);
   for (const p of $$('[data-page]')) p.hidden = p.dataset.page !== page;
   stopWaiting();
+  if (page === 'record') listRecordings();
   if (!dialog.open) dialog.showModal();
 }
 for (const b of $$('[data-tab]')) b.onclick = () => open(b.dataset.tab);
@@ -58,6 +60,43 @@ $('#recq').onchange = e => set({ record: { quality: e.target.value } });
 $('#recpick').onclick = () => ro.call('pickRecordFolder');
 $('#recshow').onclick = () => ro.call('showRecordings');
 
+const size = bytes =>
+  bytes < 1e9 ? `${Math.max(1, Math.round(bytes / 1e6))} MB` : `${(bytes / 1e9).toFixed(1)} GB`;
+const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+function recordingRow({ name, size: bytes, at }) {
+  const act = c => ro.call('recordingDo', { c, name });
+  const row = make('div', { className: 'line' });
+  const words = make('span', { textContent: name.replace(/\.\w+$/, '') });
+  words.append(make('small', { textContent: `${day.format(at)}, ${size(bytes)}` }));
+  const buttons = make('div', { className: 'buttons' });
+  const button = (textContent, onclick) =>
+    buttons.append(
+      make('button', { className: 'btn small', textContent, ariaLabel: `${textContent}: ${name}`, onclick }),
+    );
+  button('Play', () => act('play').then(sayError));
+  button('Show in folder', () => act('show').then(sayError));
+  button('Delete', () =>
+    ask({
+      title: 'Delete this recording?',
+      note: `“${name}” goes to the recycle bin.`,
+      ok: 'Delete recording',
+      danger: true,
+      run: async () => {
+        const result = await act('delete');
+        listRecordings();
+        return result;
+      },
+    }),
+  );
+  row.append(words, buttons);
+  return row;
+}
+async function listRecordings() {
+  const all = await ro.call('recordings');
+  const none = make('p', { className: 'fine', textContent: 'Nothing recorded yet.' });
+  $('#reclist').replaceChildren(...(all.length ? all.map(recordingRow) : [none]));
+}
+
 /* ---- help ---- */
 $('#repo').onclick = () => ro.call('repo');
 $('#scopy').onclick = async () => {
@@ -84,6 +123,7 @@ update.onclick = async () => {
 const ACTIONS = {
   sync: 'Sync now',
   record: 'Start or stop recording',
+  pause: 'Pause the recording, or go on',
   edit: 'Move things on the real screen',
   hide: 'Hide or show the overlay',
   play: 'Play or pause the reaction',
@@ -168,7 +208,10 @@ addEventListener(
 /* ---- draw ---- */
 let drawnKeys = '';
 let drawnDisplays = '';
-export function drawSettings({ cfg, keys, displays, version, newVersion, recordFolder }) {
+let wasRecording = false;
+export function drawSettings({ cfg, keys, displays, version, newVersion, recordFolder, recording, parts }) {
+  if (wasRecording && !recording && dialog.open) listRecordings();
+  wasRecording = Boolean(recording);
   $('#newversion').hidden = !newVersion;
   if (newVersion) text($('#newversion'), `Get version ${newVersion}`);
   $('#updates').checked = cfg.updates;
@@ -191,11 +234,12 @@ export function drawSettings({ cfg, keys, displays, version, newVersion, recordF
   if (plexWindow.value !== win) listWindows();
   if (!checked) text($('#ver'), 'Version ' + version);
 
-  const now = JSON.stringify(keys);
+  const now = JSON.stringify([keys, parts.plex]);
   if (now === drawnKeys) return;
   drawnKeys = now;
   if (!waiting) drawKeys();
   const short = id => readable(keys.find(k => k.id === id).key, '+');
   for (const k of $$('[data-key]')) text(k, short(k.dataset.key));
-  text($('#f-keys'), `${short('sync')} to sync, ${short('hide')} to hide, ${short('edit')} to move things`);
+  const sync = parts.plex ? `${short('sync')} to sync, ` : '';
+  text($('#f-keys'), `${sync}${short('hide')} to hide, ${short('edit')} to move things`);
 }

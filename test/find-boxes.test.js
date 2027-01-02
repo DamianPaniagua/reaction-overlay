@@ -22,7 +22,7 @@ test('found boxes can be undone, but not in another setup', () => {
 
   boxes.look();
   boxes.found({ boxes: FOUND });
-  settings.newSetup('Another');
+  settings.newSetup({ reactor: 'Another' });
   settings.patch({ crop: { film: { x: 0.2 } } });
   boxes.moved(); // what the app does when the setup changes
   assert.equal(state.boxes.undo, false);

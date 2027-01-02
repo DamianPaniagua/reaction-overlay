@@ -11,7 +11,15 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ro-recording-'));
 const wait = ms => new Promise(r => setTimeout(r, ms));
 let page;
 class Page {
-  webContents = { setWindowOpenHandler() {}, on() {}, send: () => this.asked?.() };
+  told = [];
+  webContents = {
+    setWindowOpenHandler() {},
+    on() {},
+    send: (what, value) => {
+      this.told.push([what, value]);
+      if (what === 'stopRecording') this.asked?.();
+    },
+  };
   constructor() {
     page = this;
   }
@@ -23,9 +31,16 @@ class Page {
     this.gone = true;
   }
 }
+const awake = [];
 const film = { copyVideo: (from, to) => fs.promises.copyFile(from, to) };
 const instead = {
-  electron: { app: { getPath: () => dir }, BrowserWindow: Page, shell: {} },
+  electron: {
+    app: { getPath: () => dir },
+    BrowserWindow: Page,
+    shell: { trashItem: async f => fs.rmSync(f), openPath: async () => '' },
+    powerMonitor: { on() {} },
+    powerSaveBlocker: { start: () => awake.push(1), stop: () => awake.pop() },
+  },
   './windows': { PAGE: {}, PAGE_URL: '' },
   './capture': { askFor: async () => ({ since: Date.now(), sound: true }) },
   './plex-sync': { film: () => film },
@@ -94,4 +109,72 @@ test('a disk that refuses does not leave the button stuck', async t => {
   await piece(10);
   await wait(30);
   assert.equal(state.recording, null);
+});
+
+async function recordingNow() {
+  film.copyVideo = (from, to) => fs.promises.copyFile(from, to);
+  await recording.start();
+  page.asked = recording.ended;
+  await piece(500);
+}
+test('a pause does not count, and the PC stays awake only while recording', async () => {
+  await recordingNow();
+  assert.equal(awake.length, 1);
+  recording.pause();
+  assert.deepEqual(page.told, [['pauseRecording', true]]);
+  const { paused, before } = state.recording;
+  assert.ok(paused && before >= 0 && before < 1000);
+  await wait(300);
+  recording.pause();
+  await wait(2100);
+  assert.deepEqual(page.told.at(-1), ['pauseRecording', false]);
+  assert.equal(state.recording.paused, false);
+  assert.equal(state.recording.before, before, 'the time in between is not in it');
+  await recording.stop();
+  assert.equal(awake.length, 0);
+});
+test('can be stopped while it is paused, also just before it goes on', async () => {
+  await recordingNow();
+  recording.pause();
+  recording.pause();
+  await recording.stop();
+  await wait(2100);
+  assert.equal(state.recording, null);
+  assert.deepEqual(files(), [['.mp4', 500]]);
+});
+test('says when no sound comes in, and when it does again', async t => {
+  await recordingNow();
+  recording.level(0.2);
+  assert.equal(state.recording.silent, false);
+  const real = Date.now;
+  t.mock.method(Date, 'now', () => real() + 20000);
+  recording.level(0);
+  assert.equal(state.recording.silent, true);
+  recording.level(0.1);
+  assert.equal(state.recording.silent, false);
+  t.mock.restoreAll();
+  await recording.stop();
+});
+test('lists the recordings, newest first, and only touches those', async () => {
+  for (const [name, at] of [
+    ['a.mp4', 1000],
+    ['b.webm', 2000],
+    ['c.tidy.mp4', 3000],
+    ['notes.txt', 4000],
+    ['d.mp4.part', 5000],
+  ]) {
+    fs.writeFileSync(path.join(dir, name), name);
+    fs.utimesSync(path.join(dir, name), at, at);
+  }
+  assert.deepEqual(
+    (await recording.list()).map(r => r.name),
+    ['b.webm', 'a.mp4'],
+  );
+  assert.ok((await recording.act({ c: 'delete', name: 'notes.txt' })).error);
+  assert.ok((await recording.act({ c: 'delete', name: '../a.mp4' })).error);
+  assert.deepEqual(await recording.act({ c: 'delete', name: 'a.mp4' }), {});
+  assert.deepEqual(
+    (await recording.list()).map(r => r.name),
+    ['b.webm'],
+  );
 });

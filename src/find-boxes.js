@@ -1,6 +1,7 @@
 'use strict';
 // Finding the three boxes: when a reaction is new and nobody placed them yet, or when asked.
 const { DEFAULTS } = require('./settings');
+const { preset } = require('./presets');
 const { state, send, note, push } = require('./state');
 
 const NAMES = { face: 'reactor', chat: 'chat', film: 'movie' };
@@ -35,8 +36,10 @@ function pictureIsThere() {
 function found({ boxes = {}, failed }) {
   if (!state.boxes.looking) return;
   if (failed) note('Finding the boxes did not work. Drag them yourself.');
-  const names = Object.keys(NAMES).filter(k => boxes[k]);
-  const missing = Object.keys(NAMES).filter(k => !boxes[k]);
+  const { plex } = preset(settings.cfg.preset);
+  const needed = { face: true, chat: settings.cfg.chatFrom === 'picture', film: plex };
+  const names = Object.keys(NAMES).filter(k => needed[k] && boxes[k]);
+  const missing = Object.keys(NAMES).filter(k => needed[k] && !boxes[k]);
   let text = 'Could not find the boxes. Drag them to fit.';
   if (names.length) {
     before = JSON.parse(JSON.stringify(settings.cfg.crop));

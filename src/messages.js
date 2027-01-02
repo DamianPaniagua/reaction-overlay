@@ -10,6 +10,10 @@ const player = require('./player');
 const boxes = require('./find-boxes');
 const sync = require('./plex-sync');
 const recording = require('./recording');
+const chat = require('./chat');
+const watching = require('./watching');
+const { PRESETS, PLATFORMS } = require('./presets');
+const { DEFAULTS } = require('./settings');
 
 let settings;
 let shortcuts;
@@ -27,7 +31,13 @@ function displays() {
 const publicState = () => ({
   version: app.getVersion(),
   cfg: settings.cfg,
-  setups: [...settings.setups.keys()],
+  setups: settings.list(),
+  presets: PRESETS,
+  platforms: PLATFORMS,
+  platform: watching.platform(),
+  parts: watching.parts(),
+  places: DEFAULTS.place,
+  chat: state.chat,
   keys: shortcuts.list(),
   source: state.source,
   play: state.play,
@@ -58,13 +68,24 @@ function reset(part, id) {
   settings.reset(part, id);
   push();
 }
-function setup({ c, name }) {
-  if (c === 'use') return actions.useSetup(name);
-  const change = { new: 'newSetup', rename: 'renameSetup', drop: 'dropSetup' }[c];
-  const result = change ? settings[change](name) : {};
-  if (c !== 'rename' && !result.error) boxes.moved();
+function setup({ c, name, ...who }) {
+  if (c === 'use') return watching.useTemplate(name);
+  if (c === 'drop') return drop(name);
+  const result = c === 'new' ? settings.newSetup(who) : settings.renameSetup(who);
+  if (c === 'new' && !result.error) boxes.moved();
   push();
   return result;
+}
+// Deleting the one in use goes on with what its preset was like.
+function drop(name) {
+  if (name === settings.cfg.setup) {
+    const { preset, url, chat: from } = settings.cfg;
+    settings.usePreset(preset);
+    settings.patch({ url, chat: from });
+  }
+  settings.dropSetup(name);
+  push();
+  return {};
 }
 function useWindow({ id, name }) {
   state.source = { kind: 'window', id: String(id), name: String(name) };
@@ -87,6 +108,14 @@ async function pickRecordFolder() {
 let actions;
 const HANDLERS = {
   state: publicState,
+
+  // what is being watched
+  begin: watching.begin,
+  watch: watching.watch,
+  openVideo: watching.openVideo,
+  setChat: watching.setChat,
+  chatAgain: chat.retry,
+  chatSignIn: chat.signIn,
 
   // the reaction
   windows: capture.listWindows,
@@ -117,7 +146,12 @@ const HANDLERS = {
 
   // recording
   record: recording.toggle,
+  recordPause: recording.pause,
   recorded: recording.piece,
+  recordLevel: recording.level,
+  recordSound: recording.moreSound,
+  recordings: recording.list,
+  recordingDo: recording.act,
   recordingEnded: recording.ended,
   showRecordings: recording.showFolder,
   pickRecordFolder,
@@ -160,7 +194,10 @@ const HANDLERS = {
   note: text => note(String(text)),
 
   // small pictures from the overlay page for the app window, and what it wants to see
-  want: view => send(state.overlay, 'want', view),
+  want: ({ view }) => {
+    state.view = view;
+    send(state.overlay, 'want', { view });
+  },
   thumb: picture => send(state.control, 'thumb', picture),
   piece: picture => send(state.control, 'piece', picture),
   plexThumb: picture => send(state.control, 'plexThumb', picture),

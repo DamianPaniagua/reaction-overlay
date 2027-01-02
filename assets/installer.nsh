@@ -9,7 +9,7 @@
     ${GetParameters} $R0
     ${GetOptions} $R0 "/S" $R1
     ${if} ${Errors}
-      MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete your setups, settings and website sign-ins?" IDNO keepThem
+      MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete your templates, settings and website sign-ins?" IDNO keepThem
       RMDir /r "$APPDATA\Reaction Overlay"
       keepThem:
     ${endIf}

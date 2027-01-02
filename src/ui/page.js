@@ -30,8 +30,9 @@ export function sayError(result) {
 export function showSlider(el) {
   const part = (el.value - el.min) / (el.max - el.min);
   el.style.setProperty('--f', part * 100 + '%');
-  const percent = Math.round(el.max > 1 ? el.value : el.value * 100) + '%';
-  text(el.closest('.slide').querySelector('output'), el.disabled ? '' : percent);
+  const { unit } = el.dataset;
+  const amount = unit ? el.value + unit : Math.round(el.max > 1 ? el.value : el.value * 100) + '%';
+  text(el.closest('.slide').querySelector('output'), el.disabled ? '' : amount);
 }
 // Leaves it alone while someone is moving it.
 export function setSlider(el, value, enabled = true) {

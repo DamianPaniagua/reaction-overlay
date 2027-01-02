@@ -99,7 +99,7 @@ async function answer(request, reply) {
 async function startReaction() {
   clearTimeout(retryReaction);
   const { overlay, source } = state;
-  if (!alive(overlay) || !source) return;
+  if (!alive(overlay) || !source || source.kind === 'screen') return;
   const again = ms => {
     clearTimeout(retryReaction);
     retryReaction = setTimeout(startReaction, ms);
@@ -121,7 +121,11 @@ async function startReaction() {
 let looking = null;
 async function watchPlex() {
   clearTimeout(retryPlex);
-  if (!state.syncOn) return;
+  if (!state.syncOn) {
+    looking = null;
+    state.plexSeen = false;
+    return;
+  }
   const mine = (looking = {});
   const found = await findPlex().catch(() => null);
   if (looking !== mine) return; // asked again meanwhile, that one takes over

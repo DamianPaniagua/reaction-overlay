@@ -1,7 +1,7 @@
 'use strict';
 // Starts the real app and checks the parts that only exist on a real machine: windows, capture, the cutout
 // engine, the video reader, the Plex control channel and the Windows media controls. Run with: npm run smoke
-const { app } = require('electron');
+const { app, net: electronNet } = require('electron');
 const { spawn, spawnSync, execFileSync } = require('child_process');
 const fs = require('fs');
 const http = require('http');
@@ -28,6 +28,11 @@ app.on('web-contents-created', (_e, w) =>
   }),
 );
 const { state, sync, player, actions, settings } = require('../../src/main.js');
+const { KickChat } = require('../../src/chat-kick');
+const { TwitchChat } = require('../../src/chat-twitch');
+const { loadEmotes } = require('../../src/emotes');
+const { findKick } = require('../../src/chat-page');
+const { socketServer } = require('../servers');
 const { DEFAULTS } = require('../../src/settings');
 
 /* ---- helpers ---- */
@@ -155,16 +160,18 @@ async function plexChannel() {
 }
 
 async function controls() {
-  await check('setups can be made, used and deleted from the app', async () => {
+  await check('templates can be made, used and deleted from the app', async () => {
     const { cfg } = settings();
     const first = cfg.setup;
-    await ask('setup', { c: 'new', name: 'Second' });
+    await ask('setup', { c: 'new', reactor: 'Second', platform: 'Vimeo' });
     await ask('set', { place: { face: { x: 0.5 } } });
     await ask('setup', { c: 'use', name: first });
     if (cfg.place.face.x === 0.5) throw new Error('first one changed');
-    await ask('setup', { c: 'use', name: 'Second' });
+    await ask('setup', { c: 'use', name: 'Second on Vimeo' });
     if (cfg.place.face.x !== 0.5) throw new Error('second one lost');
-    await ask('setup', { c: 'drop' });
+    await ask('setup', { c: 'drop', name: 'Second on Vimeo' });
+    if (settings().setups.has('Second on Vimeo')) throw new Error('not deleted');
+    await ask('setup', { c: 'use', name: first });
     return (
       cfg.setup === first && (await until(() => inApp(`document.querySelector('#setupname').textContent`), 5))
     );
@@ -299,11 +306,108 @@ async function reactions() {
   if (onWindows) await check('captures a window, also after it was closed and opened again', separateWindow);
 }
 
+// The live chat with only one window, against a stand-in for Twitch on this PC.
+async function liveChat() {
+  const server = await socketServer({
+    heard: (text, say) => {
+      if (!text.startsWith('JOIN')) return;
+      say('@room-id=42 :tmi.twitch.tv ROOMSTATE #juno\r\n');
+      for (let i = 0; i < 20; i++)
+        say(`@id=m${i};display-name=Ana${i} :ana${i}!a@a PRIVMSG #juno :message ${i}\r\n`);
+    },
+  });
+  const start = TwitchChat.prototype.start;
+  TwitchChat.prototype.start = function () {
+    this.socket.url = server.url;
+    start.call(this);
+  };
+  const lines = () => onScreen(`[...document.querySelectorAll('#live .lines p')].map(p => p.textContent)`);
+  const shown = () => onScreen(`getComputedStyle(document.querySelector('#live')).display === 'block'`);
+  await check('shows a live chat over the screen, without a reaction', async () => {
+    await ask('begin', 'vimeo-chat');
+    if ((await ask('watch', { chat: 'not a chat!' })).error === undefined) throw new Error('took nonsense');
+    const { error } = await ask('watch', { chat: 'juno' });
+    if (error) throw new Error(error);
+    await until(async () => (await lines()).length >= 5, 15);
+    const now = await lines();
+    if (!/Ana\d+: message \d+/.test(now.at(-1))) throw new Error(JSON.stringify(now));
+    return (await shown()) && state.overlay.isVisible();
+  });
+  await check('removes a message when a moderator does', async () => {
+    server.say('@target-msg-id=m19 :tmi.twitch.tv CLEARMSG #juno :message 19\r\n');
+    return until(async () => !(await lines()).some(l => l.startsWith('Ana19')), 5);
+  });
+  await check('records that too', record);
+  await check('shows a chat that is a web page, and hides it again', async () => {
+    const { port } = (await website()).address();
+    const views = () => state.overlay.contentView.children.filter(v => v.webContents);
+    const before = views().length;
+    await ask('setChat', `http://localhost:${port}/`);
+    await until(() => state.chat.phase === 'on' && state.chat.page, 20);
+    if (views().length !== before + 1) throw new Error('no page on the overlay');
+    actions.setHidden(true);
+    await sleep(500);
+    const hidden = !views().at(-1).getVisible();
+    actions.setHidden(false);
+    await ask('begin', 'patreon-plex');
+    return hidden && (await until(() => views().length === before, 5)) && state.chat.phase === 'off';
+  });
+  TwitchChat.prototype.start = start;
+  server.close();
+}
+
+// What the real services say. They can be down or refuse a test PC, so this only tells and never fails.
+async function realServices() {
+  const tell = async (name, run) => {
+    const text = await run().catch(e => 'no: ' + e.message);
+    console.log(`info  ${name}  ${text}`);
+  };
+  const get = (url, options) => electronNet.fetch(url, options);
+  for (const [kind, id] of [
+    ['twitch', 71092938],
+    ['kick', 676],
+  ])
+    await tell(`emotes of a ${kind} channel`, async () => {
+      const { words, count7tv, failed: down } = await loadEmotes({ kind, id }, get);
+      const all = [...words.values()];
+      const bad = [];
+      for (const host of new Set(all.map(e => new URL(e.url).host))) {
+        const { url } = all.find(e => e.url.includes(host));
+        const { ok, status, headers } = await get(url);
+        bad.push(`${host} ${ok ? headers.get('content-type') : status}`);
+      }
+      return `${words.size} words, ${count7tv} from 7TV, failed: ${down.join() || 'none'}, pictures: ${bad.join(', ')}`;
+    });
+  await tell('a Twitch chat', () => listenTo(new TwitchChat('xqc')));
+  await tell('a Kick channel', async () => JSON.stringify(await findKick('xqc')));
+  await tell('a Kick chat', () => listenTo(new KickChat('xqc', { find: findKick })));
+}
+function listenTo(chat) {
+  return new Promise(done => {
+    const seen = [];
+    for (const what of ['joined', 'message', 'lost', 'missing', 'broken'])
+      chat.on(what, value => {
+        if (what !== 'message') seen.push(what + ' ' + JSON.stringify(value ?? ''));
+        else if (!seen.includes('a message')) seen.push('a message');
+      });
+    chat.start();
+    setTimeout(() => {
+      chat.stop();
+      done(seen.join(', ') || 'nothing');
+    }, 15000);
+  });
+}
+
 async function record() {
   settings().patch({ record: { quality: 'small', folder: path.join(dir, 'videos') } });
   await ask('record');
   if (!(await until(() => state.recording?.phase === 'on', 30))) throw new Error('did not start');
-  await sleep(6000);
+  await sleep(4000);
+  await ask('recordPause');
+  await sleep(3000);
+  await ask('recordPause');
+  await sleep(4000);
+  if (state.recording.paused) throw new Error('did not go on');
   await ask('record');
   if (!(await until(() => !state.recording, 40))) throw new Error('did not stop');
   // FFmpeg tells what is in the file, and then complains that it has nothing to do.
@@ -312,7 +416,14 @@ async function record() {
   if (!(seconds > 4 && seconds < 14)) throw new Error(`length ${seconds}: ${stderr}`);
   const kinds = [...String(stderr).matchAll(/(?:Video|Audio): (\w+)/g)].map(m => m[1]).join(' and ');
   const left = fs.readdirSync(path.dirname(state.lastRecording));
-  if (left.length !== 1) throw new Error('left behind: ' + left);
+  const listed = await ask('recordings');
+  if (left.length !== 1 || listed.length !== 1)
+    throw new Error(`left behind: ${left}, listed ${listed.length}`);
+  // Every moving picture has to be there, not only the sound.
+  const count = spawnSync(sync.film().exe, ['-i', state.lastRecording, '-map', '0:v', '-f', 'null', '-']);
+  const at = [...String(count.stderr).matchAll(/time=00:00:([\d.]+)/g)].at(-1)?.[1];
+  if (!(at > 4)) throw new Error(`the picture ends at ${at}`);
+  fs.rmSync(state.lastRecording);
   return `${seconds} s of ${kinds}, ${path.extname(state.lastRecording)}`;
 }
 
@@ -365,6 +476,8 @@ app
     await controls();
     if (onWindows) await check('Windows media controls answer', helperAnswers);
     await reactions();
+    await liveChat();
+    if (process.env.CI) await realServices();
     await check('no errors on any page', () => {
       const real = problems.filter(x => !/favicon|DevTools|ERR_ABORTED/.test(x));
       if (real.length) throw new Error(real.join(' | '));

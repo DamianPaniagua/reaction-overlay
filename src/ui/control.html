@@ -61,9 +61,9 @@
       <div class="hl">
         <img src="logo.svg" alt="" width="26" height="26" />
         <h1>Reaction Overlay</h1>
-        <button id="setupbtn" class="btn small ghost" aria-haspopup="menu" title="Setups">
+        <button id="setupbtn" class="btn small ghost" aria-haspopup="menu" title="Templates">
           <span id="setupname"></span><svg class="i"><use href="#i-down" /></svg></button
-        ><span id="srcname"></span>
+        ><button id="save" class="btn small">Save as template</button><span id="srcname"></span>
       </div>
       <div class="seg" role="group" aria-label="View">
         <button data-v="side">Side by side</button><button data-v="cut">Reaction</button
@@ -145,10 +145,23 @@
                 <b>Chat</b><i data-c="nw"></i><i data-c="ne"></i><i data-c="sw"></i><i data-c="se"></i>
               </div>
             </div>
+            <div class="piece livechat" data-id="live" tabindex="0" aria-label="Chat on your screen">
+              <div class="lines"></div>
+              <img class="photo" alt="" hidden />
+              <em id="livewait"></em>
+              <div class="fr">
+                <b>Chat</b><i data-c="nw"></i><i data-c="ne"></i><i data-c="sw"></i><i data-c="se"></i>
+              </div>
+            </div>
             <span id="hiddenmsg" class="badge" hidden>The overlay is hidden</span>
           </div>
         </div>
-        <div class="foot"><span class="badge" data-sync></span></div>
+        <div class="foot">
+          <span class="badge" data-sync></span
+          ><span class="quiet" id="screenhint"
+            >Make your video full screen. The overlay stays on top of it.</span
+          >
+        </div>
       </section>
     </main>
 
@@ -166,7 +179,7 @@
         <div class="src" data-p="chat">
           <button>
             <svg class="i l"><use href="#i-chat" /></svg
-            ><span>Chat<small>Over the movie</small></span></button
+            ><span>Chat<small id="chatsmall"></small></span></button
           ><button class="icon-btn" data-eye="chat">
             <svg class="i l"><use href="#i-eye" /></svg>
           </button>
@@ -176,7 +189,7 @@
             <svg class="i l"><use href="#i-film" /></svg><span>Movie<small>Used for sync only</small></span>
           </button>
         </div>
-        <button id="change" class="btn">Change reaction</button>
+        <button id="change" class="btn"></button>
       </section>
       <section class="panel" id="look">
         <h2 id="looktitle">Reactor settings</h2>
@@ -200,6 +213,34 @@
             ><span>Opacity<output class="num"></output></span
             ><input type="range" id="cop" min=".2" max="1" step=".01"
           /></label>
+          <button id="golive" class="btn">Use a live chat instead</button>
+        </div>
+        <div data-for="live" hidden>
+          <div class="wide">
+            <div class="switch">
+              <span class="badge" id="lstate" role="status"></span
+              ><button id="lchange" class="btn small">Change</button>
+            </div>
+            <p class="fine" id="lmore"></p>
+          </div>
+          <label class="switch">Show on my screen<input type="checkbox" id="lon" /></label
+          ><label class="switch" data-chat="ours">Moving emotes<input type="checkbox" id="lmove" /></label
+          ><label class="switch" data-chat="page"
+            >See-through background<input type="checkbox" id="lcut" /></label
+          ><label class="slide"
+            ><span>Text size<output class="num"></output></span
+            ><input type="range" id="lsize" min="12" max="44" step="1" data-unit=" px" /></label
+          ><label class="slide" data-chat="ours"
+            ><span>Wait for the stream<output class="num"></output></span
+            ><input type="range" id="ldelay" min="0" max="90" step="1" data-unit=" s" /></label
+          ><label class="slide"
+            ><span>Shade behind the text<output class="num"></output></span
+            ><input type="range" id="lback" min="0" max="1" step=".01" /></label
+          ><label class="slide"
+            ><span>Opacity<output class="num"></output></span
+            ><input type="range" id="lop" min=".2" max="1" step=".01"
+          /></label>
+          <button id="lsign" class="btn" data-chat="page">Sign in to this chat</button>
         </div>
         <div data-for="film" hidden>
           <canvas
@@ -216,7 +257,7 @@
       </section>
       <section class="panel" id="audio">
         <h2>Audio</h2>
-        <div class="mix">
+        <div class="mix" id="mixr">
           <label class="slide"
             ><span>Reaction<output class="num"></output></span
             ><span class="vol"
@@ -225,7 +266,7 @@
           ></label>
           <p class="fine" id="volnote">Turn this one down in your browser.</p>
         </div>
-        <div class="mix">
+        <div class="mix" id="mixp">
           <label class="slide"
             ><span>Plex<output class="num"></output></span
             ><span class="vol"
@@ -272,7 +313,14 @@
         <button id="snow" class="btn primary">
           <svg class="i"><use href="#i-sync" /></svg><span></span></button
         ><button id="vis" class="btn"></button><button id="edit" class="btn"></button
-        ><button id="record" class="btn"></button>
+        ><button id="openvideo" class="btn">Open the stream</button>
+        <div id="recrow">
+          <button id="record" class="btn"></button
+          ><button id="recpause" class="btn" hidden>
+            <svg class="i"><use href="#i-pause" /></svg>
+          </button>
+          <i id="level"></i>
+        </div>
       </section>
     </aside>
     <footer><span id="f-plex"></span><span id="f-eng"></span><span id="f-keys"></span></footer>
@@ -280,42 +328,101 @@
     <section id="pick" hidden>
       <div class="sheet" role="dialog" aria-labelledby="pickh">
         <div class="dh">
-          <h2 id="pickh">Where is the reaction playing?</h2>
+          <button class="btn small" id="back">
+            <svg class="i"><use href="#i-left" /></svg>Back
+          </button>
+          <h2 id="pickh"></h2>
           <button class="icon-btn" id="cancel" aria-label="Close">
             <svg class="i"><use href="#i-x" /></svg>
           </button>
         </div>
-        <p class="lead">
-          Pick the window it is in. The app lifts the reactor and the chat out of it and puts them over Plex.
-        </p>
-        <div class="notice" id="plexcard">
-          <i></i><span><b></b><small></small></span><button class="btn small"></button>
+        <p class="lead" id="pickp"></p>
+
+        <div data-step="home">
+          <div id="mine">
+            <h3>Your reactors</h3>
+            <div id="templates" class="cards"></div>
+          </div>
+          <h3>Start something new</h3>
+          <div id="presets" class="cards"></div>
         </div>
-        <div class="rowhead">
-          <h3>Open windows</h3>
-          <button id="refresh" class="btn small">
-            <svg class="i"><use href="#i-sync" /></svg>Refresh
-          </button>
-        </div>
-        <div id="wins" role="list"></div>
-        <form id="linkform">
-          <label for="url">Or open a link in this app</label>
-          <div class="field">
+
+        <div data-step="reaction">
+          <div class="notice" id="plexcard">
+            <i></i><span><b></b><small></small></span><button class="btn small"></button>
+          </div>
+          <div id="rchatbox" class="ask">
+            <label for="rchat">Live chat</label>
             <input
               class="input"
-              id="url"
+              id="rchat"
               type="text"
               spellcheck="false"
-              placeholder="Paste a Patreon, YouTube or Twitch link"
-            /><button class="btn">Open link</button>
+              placeholder="Their Twitch or Kick channel, or a link to any chat"
+            />
+            <p class="err" id="rchaterr"></p>
+            <p class="fine">Twitch and Kick come with their 7TV emotes. You can also add this later.</p>
           </div>
-          <p class="fine">
-            You sign in to the site in its own window. Opening it here also gives you play, pause and volume.
-          </p>
-          <p class="fine">
-            <b>One monitor?</b> Open the reaction this way, so it keeps playing behind Plex.
-            <button type="button" class="link" data-set="one">Show me how</button>
-          </p>
+          <div class="rowhead">
+            <h3>Open windows</h3>
+            <button id="refresh" class="btn small">
+              <svg class="i"><use href="#i-sync" /></svg>Refresh
+            </button>
+          </div>
+          <div id="wins" role="list"></div>
+          <form id="linkform" class="ask">
+            <label for="url">Or open a link in this app</label>
+            <div class="field">
+              <input
+                class="input"
+                id="url"
+                type="text"
+                spellcheck="false"
+                placeholder="Paste a Patreon, Vimeo, YouTube or Twitch link"
+              /><button class="btn">Open link</button>
+            </div>
+            <p class="fine">
+              You sign in to the site in its own window. Opening it here also gives you play, pause and
+              volume.
+            </p>
+            <p class="fine">
+              <b>One monitor?</b> Open the reaction this way, so it keeps playing behind your movie.
+              <button type="button" class="link" data-set="one">Show me how</button>
+            </p>
+          </form>
+        </div>
+
+        <form data-step="screen" id="screenform">
+          <div class="ask">
+            <label for="schat">Live chat</label>
+            <input
+              class="input"
+              id="schat"
+              type="text"
+              spellcheck="false"
+              placeholder="Twitch or Kick channel, or a link to any chat"
+            />
+            <p class="fine">
+              Type a name for Twitch, or paste a link. Twitch and Kick come with their 7TV emotes. Any other
+              chat, like the one on Vimeo or YouTube, is shown as its own page.
+            </p>
+          </div>
+          <div class="ask">
+            <label for="surl">Link to the stream, if you have one</label>
+            <input
+              class="input"
+              id="surl"
+              type="text"
+              spellcheck="false"
+              placeholder="https://vimeo.com/event/…"
+            />
+            <p class="fine">
+              It opens in your normal browser. For a Vimeo event or a YouTube stream you can leave the chat
+              empty, then its own chat is used.
+            </p>
+          </div>
+          <p class="err" id="screenerr"></p>
+          <button class="btn lg primary" id="start"></button>
         </form>
       </div>
     </section>
@@ -378,8 +485,7 @@
           </div>
           <h3>Start over</h3>
           <div class="line">
-            <span>The three boxes on the reaction</span
-            ><button id="rcrop" class="btn">Reset the boxes</button>
+            <span>The boxes on the reaction</span><button id="rcrop" class="btn">Reset the boxes</button>
           </div>
           <div class="line">
             <span>Where things sit on your screen</span
@@ -387,7 +493,13 @@
           </div>
         </div>
         <div class="page" data-page="one" hidden>
-          <h3>Watching with one monitor</h3>
+          <h3>A chat over a video</h3>
+          <p class="fine">
+            Nothing special is needed. Start <b>Vimeo with live chat</b>, play the video full screen in your
+            browser, and the chat stays on top of it. The app reads the chat itself, so no chat tab has to be
+            open.
+          </p>
+          <h3>A reactor over a movie</h3>
           <p class="fine">
             Open the reaction as a link in this app. Its window keeps playing while Plex covers it, so one
             screen is enough.
@@ -395,7 +507,7 @@
           <ol>
             <li>
               Paste the link under <b>Or open a link in this app</b> and press <b>Open link</b>. You find that
-              on the first page, and later under <b>Change reaction</b>.
+              after choosing what you watch, and later under <b>Change reaction</b>.
             </li>
             <li>
               Sign in to the site in the window that opens. If a Google sign-in is refused, use your email and
@@ -435,9 +547,9 @@
         <div class="page" data-page="record" hidden>
           <h3>Recording</h3>
           <p class="fine">
-            Saves the screen Plex plays on as a video: the movie, the reactor and the chat the way you placed
-            them, and all sound. Put Plex full screen first, because anything else on that screen is recorded
-            too.
+            Saves the whole screen your video is on: the picture, the reactor and the chat the way you placed
+            them, and all sound of the PC. Go full screen first, because anything else on that screen is
+            recorded too.
           </p>
           <label class="line"
             ><span>Quality<small id="recsize"></small></span
@@ -451,9 +563,15 @@
             <span>Saved in<small id="recfolder"></small></span
             ><button id="recpick" class="btn">Change</button>
           </div>
-          <div class="line">
-            <span>Your recordings</span><button id="recshow" class="btn">Open the folder</button>
+          <p class="fine">
+            Pause and stop with the buttons under <b>Controls</b>, or with <kbd data-key="pause"></kbd> and
+            <kbd data-key="record"></kbd>.
+          </p>
+          <div class="rowhead">
+            <h3>Your recordings</h3>
+            <button id="recshow" class="btn small">Open the folder</button>
           </div>
+          <div id="reclist"></div>
           <p class="fine">
             Keep recordings for yourself. The reaction and the movie belong to the people who made them.
           </p>
@@ -501,18 +619,16 @@
         <div class="dh"><h2 id="askh"></h2></div>
         <p class="fine" id="askp"></p>
         <label id="askl"
-          ><span>Name</span
-          ><input
-            class="input"
-            id="askv"
-            type="text"
-            maxlength="40"
-            spellcheck="false"
-            placeholder="A streamer, for example"
+          ><span id="askn"></span><input class="input" id="askv" type="text" spellcheck="false"
         /></label>
+        <label id="asks"
+          ><span>Where you watch them</span
+          ><select class="select" id="asksv"></select
+        ></label>
         <p class="err" id="aske"></p>
         <div class="df">
-          <button type="button" class="btn ghost" id="askno">Cancel</button
+          <button type="button" class="btn ghost" id="askmore"></button
+          ><button type="button" class="btn ghost" id="askno">Cancel</button
           ><button class="btn primary" id="askok"></button>
         </div>
       </form>

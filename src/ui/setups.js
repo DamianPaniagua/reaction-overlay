@@ -1,60 +1,66 @@
-// The setups menu in the top bar, one setup for each streamer.
+// Templates: a layout for each reactor on each platform. The menu in the top bar, and the button to save one.
 import { $, app, text } from './page.js';
+import { ask } from './ask.js';
 import { menuAt, item, rule } from './menu.js';
+import { home } from './pick.js';
 
-const dialog = $('#ask');
-const call = (c, name) => ro.call('setup', { c, name });
+const call = (c, more) => ro.call('setup', { c, ...more });
+const who = (title, note, ok, reactor, platform, run) =>
+  ask({
+    title,
+    note,
+    ok,
+    field: { label: 'Reactor', value: reactor, placeholder: 'Their name', most: 40 },
+    choice: {
+      value: platform,
+      options: [...app.state.platforms.map(p => [p, p]), ['', 'Somewhere else']],
+    },
+    run: (name, where) => run({ reactor: name, platform: where }),
+  });
 
-// A small question. With `value` it asks for a name. run(name) may give back { error }.
-function ask({ title, note = '', ok, value = null, danger = false, run }) {
-  const naming = value !== null;
-  text($('#askh'), title);
-  text($('#askp'), note);
-  text($('#askok'), ok);
-  text($('#aske'), '');
-  $('#askok').classList.toggle('danger', danger);
-  $('#askok').classList.toggle('primary', !danger);
-  $('#askl').hidden = !naming;
-  $('#askv').value = value || '';
-  dialog.querySelector('form').onsubmit = async e => {
-    e.preventDefault();
-    const result = await run($('#askv').value);
-    if (result?.error) text($('#aske'), result.error);
-    else dialog.close();
-  };
-  dialog.showModal();
-  if (naming) $('#askv').select();
+function askSave() {
+  const { chat, platform } = app.state;
+  who(
+    'Save as template',
+    'Keeps the boxes, where everything sits, how it looks, and the live chat. Make one for each reactor.',
+    'Save template',
+    ['twitch', 'kick'].includes(chat.kind) ? chat.name : '',
+    platform,
+    given => call('new', given),
+  );
 }
-$('#askno').onclick = () => dialog.close();
-
-const askNew = () =>
+function askRename() {
+  const { cfg, platform } = app.state;
+  who('Edit the name', '', 'Save', cfg.reactor, platform, given => call('rename', given));
+}
+export const askDelete = name =>
   ask({
-    title: 'New setup',
-    note: 'Starts as a copy of this one. Make one for each streamer, so the boxes and the layout are always right.',
-    ok: 'Create',
-    value: '',
-    run: name => call('new', name),
-  });
-const askRename = now =>
-  ask({ title: 'Rename setup', ok: 'Rename', value: now, run: name => call('rename', name) });
-const askDelete = now =>
-  ask({
-    title: `Delete “${now}”?`,
+    title: `Delete “${name}”?`,
     note: 'Its boxes and layout are removed from this PC.',
-    ok: 'Delete setup',
+    ok: 'Delete template',
     danger: true,
-    run: () => call('drop'),
+    run: () => call('drop', { name }),
   });
 
+$('#save').onclick = askSave;
 $('#setupbtn').onclick = e => {
   const { left, bottom } = e.currentTarget.getBoundingClientRect();
   const { setups, cfg } = app.state;
+  const templates = setups.filter(s => s.reactor);
   const menu = menuAt(left, bottom + 6, m => {
-    for (const name of setups) item(m, name, () => call('use', name), { on: name === cfg.setup });
+    for (const { name } of templates) item(m, name, () => call('use', { name }), { on: name === cfg.setup });
+    if (templates.length) rule(m);
+    item(m, 'Save as a new template', askSave);
+    if (cfg.reactor) {
+      item(m, 'Edit the name', askRename);
+      item(m, 'Delete this template', () => askDelete(cfg.setup), { className: 'danger' });
+    }
     rule(m);
-    item(m, 'New setup', askNew);
-    item(m, 'Rename', () => askRename(cfg.setup));
-    if (setups.length > 1) item(m, 'Delete', () => askDelete(cfg.setup), { className: 'danger' });
+    item(m, 'Watch something else', home);
   });
   menu.querySelector('button').focus();
 };
+export function drawSetups({ cfg, source }) {
+  text($('#setupname'), cfg.setup);
+  $('#save').hidden = !source || Boolean(cfg.reactor);
+}

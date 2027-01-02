@@ -49,6 +49,17 @@ const CALL = [
   'plexVol',
   'plexThumb',
   'fine',
+  'begin',
+  'watch',
+  'openVideo',
+  'setChat',
+  'chatAgain',
+  'chatSignIn',
+  'recordPause',
+  'recordLevel',
+  'recordSound',
+  'recordings',
+  'recordingDo',
 ];
 const HEAR = [
   'state',
@@ -68,6 +79,10 @@ const HEAR = [
   'plexThumb',
   'findBoxes',
   'stopRecording',
+  'pauseRecording',
+  'recordLevel',
+  'chat',
+  'chatPicture',
 ];
 contextBridge.exposeInMainWorld('ro', {
   call: (ch, a) => (CALL.includes(ch) ? ipcRenderer.invoke(ch, a) : Promise.reject(new Error(ch))),

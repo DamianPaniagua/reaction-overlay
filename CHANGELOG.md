@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.3.0
+
+More ways to watch: a live chat over any video, a page of presets to start from, and a template for each reactor. What you had set up is kept, and now shows as a template.
+
+**New**
+
+- **Live chat from Twitch and Kick, with 7TV emotes**, on top of any full-screen video. One monitor is enough and no chat tab has to be open. BetterTTV and FrankerFaceZ emotes come along on Twitch
+- **Any other chat as its own page**, such as the one of a Vimeo event or a YouTube stream
+- **Presets** for Patreon and Plex, Vimeo and Plex, Vimeo with live chat, a reactor over any other video, and a live chat over anything. The app only shows what a preset needs
+- **Templates.** Save the boxes, layout, look and chat for a reactor on a platform, and pick them on the first page
+- The chat can wait for a stream that is behind it, up to 90 seconds
+- Recording can be paused, with the button or <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>R</kbd>
+- A sound meter while recording, and a message when no sound comes in
+- Your recordings in **Settings**, **Recording**, to play, find or delete
+
+**Fixed**
+
+- The picture of a recording could stop for good while the sound went on, when the size of the screen changed for example
+- A recording could lose its sound when Windows switched to other speakers or headphones
+- The PC could go to sleep during a recording
+
 ## 1.2.1
 
 Fixes for 1.2.0, and much less work for your PC in a few situations.

@@ -1,9 +1,15 @@
 // The two pictures in the app window: the reaction with its boxes, and the small copy of the real screen.
 import { $, $$, app, set, setLook, text } from './page.js';
 import { pieceMenu } from './menu.js';
-import { limit, limitPlace, moved, resized } from './place.js';
+import { LiveChat } from './live-chat.js';
+import { limit, limitPlace, moved, resized, scaled } from './place.js';
 
-const PIECE_TITLES = { face: 'Reactor settings', chat: 'Chat settings', film: 'Movie settings' };
+const PIECE_TITLES = {
+  face: 'Reactor settings',
+  chat: 'Chat settings',
+  live: 'Live chat',
+  film: 'Movie settings',
+};
 const SMALLEST = 0.04; // of the picture
 const NUDGE = 0.005; // one press of an arrow key
 
@@ -16,6 +22,9 @@ let drag = null;
 let pictureAt = 0;
 let plexAt = 0;
 export const dragging = () => Boolean(drag);
+const liveChat = new LiveChat($('.piece[data-id=live]'));
+ro.on('chat', change => liveChat.change(change));
+ro.on('chatPicture', data => liveChat.show(data));
 
 /* ---- layout ---- */
 export function display() {
@@ -53,16 +62,21 @@ const resizing = new ResizeObserver(() => requestAnimationFrame(fit));
 for (const pane of $$('.pane')) resizing.observe(pane);
 
 /* ---- which piece the settings are for ---- */
+export const chatId = () => (app.state.parts.live ? 'live' : 'chat');
+let selected = '';
 export function select(id) {
+  selected = id;
   for (const row of $$('.src')) {
-    row.classList.toggle('sel', row.dataset.p === id);
-    row.firstElementChild.setAttribute('aria-pressed', row.dataset.p === id);
+    const on = row.dataset.p === (id === 'live' ? 'chat' : id);
+    row.classList.toggle('sel', on);
+    row.firstElementChild.setAttribute('aria-pressed', on);
   }
   for (const page of $$('[data-for]')) page.hidden = page.dataset.for !== id;
   for (const el of $$('.box,.piece')) el.classList.toggle('sel', el.dataset.id === id);
   text($('#looktitle'), PIECE_TITLES[id]);
 }
-for (const row of $$('.src')) row.firstElementChild.onclick = () => select(row.dataset.p);
+for (const row of $$('.src'))
+  row.firstElementChild.onclick = () => select(row.dataset.p === 'chat' ? chatId() : row.dataset.p);
 
 /* ---- incoming pictures ---- */
 async function paint(canvas, data, type) {
@@ -98,7 +112,7 @@ setInterval(() => {
     plexPicture.hidden = true;
     $('#screenname').hidden = false;
   }
-  if (!source || Date.now() - pictureAt < 4000) return;
+  if (!source || source.kind === 'screen' || Date.now() - pictureAt < 4000) return;
   clearPicture();
   const lost = 'No picture from that window. Keep it open and not minimized.';
   text($('#empty'), source.kind === 'window' ? lost : 'Waiting for the video');
@@ -115,12 +129,18 @@ function position(el, { x, y, w, h }) {
 }
 // The height a piece has at a width, both as parts of the screen.
 function tall(id, w) {
+  if (id === 'live') return app.state.cfg.place.live.h;
   const d = display();
   const crop = app.state.cfg.crop[id];
   return (w * d.w * (crop.h * picture.height)) / (crop.w * picture.width) / d.h;
 }
 export function drawBoxes() {
-  for (const el of $$('.box')) position(el, app.state.cfg.crop[el.dataset.id]);
+  // The chat now comes from somewhere else.
+  if (['chat', 'live'].includes(selected) && selected !== chatId()) select(chatId());
+  for (const el of $$('.box')) {
+    position(el, app.state.cfg.crop[el.dataset.id]);
+    el.hidden = !app.state.parts[el.dataset.id];
+  }
 }
 function drawPieces() {
   for (const el of $$('.piece')) {
@@ -128,10 +148,16 @@ function drawPieces() {
     const place = app.state.cfg.place[id];
     const look = app.state.cfg.look[id];
     position(el, { ...place, h: tall(id, place.w) });
-    el.hidden = !look.on;
+    el.hidden = !look.on || !app.state.parts[id];
     el.classList.toggle('flip', Boolean(look.flip));
     el.querySelector('.fr').classList.toggle('in', place.y * screen.clientHeight < 28);
   }
+  const { cfg, chat } = app.state;
+  const page = Boolean(chat.page);
+  if (!page) liveChat.forget();
+  // Emotes only move here while this window is in use.
+  const moving = cfg.look.live.moving && app.preview > 1;
+  liveChat.look({ ...cfg.look.live, moving }, { height: screen.clientHeight, page, photo: true });
 }
 
 let saving;
@@ -149,7 +175,7 @@ function setCrop(id, { x, y, w, h }) {
   saveSoon({ crop: { [id]: crop } });
 }
 function setPlace(id, wanted) {
-  const place = limitPlace(wanted, w => tall(id, w));
+  const place = limitPlace({ ...app.state.cfg.place[id], ...wanted }, w => tall(id, w));
   app.state.cfg.place[id] = place;
   drawPieces();
   saveSoon({ place: { [id]: place } });
@@ -209,11 +235,11 @@ for (const el of $$('.piece')) {
   draggable(el, screen, {
     get: () => app.state.cfg.place[id],
     put: setPlace,
-    pull: (_id, from, corner, dx) => resized(from, corner, dx, w => tall(id, w)),
+    pull: (_id, from, corner, dx, dy) => resized(from, corner, dx, dy, w => tall(id, w)),
   });
   el.onwheel = e => {
     const place = app.state.cfg.place[id];
-    setPlace(id, { ...place, w: e.deltaY < 0 ? place.w * 1.04 : place.w / 1.04 });
+    setPlace(id, scaled(place, -e.deltaY));
   };
   // Also opens with the menu key or Shift F10. Then there is no mouse position, so use the piece's corner.
   el.oncontextmenu = e => {

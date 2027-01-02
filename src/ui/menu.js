@@ -1,5 +1,9 @@
 // Small menus, and the right-click menu on a piece. The app window and the real screen share it.
-const SIZES = { face: { S: 0.15, M: 0.21, L: 0.3 }, chat: { S: 0.17, M: 0.225, L: 0.3 } };
+const SIZES = {
+  face: { S: 0.15, M: 0.21, L: 0.3 },
+  chat: { S: 0.17, M: 0.225, L: 0.3 },
+  live: { S: 0.17, M: 0.225, L: 0.3 },
+};
 const SIZE_NAMES = { S: 'Small', M: 'Medium', L: 'Large' };
 const CORNERS = { tl: 'Top left', tr: 'Top right', bl: 'Bottom left', br: 'Bottom right' };
 const EDGE = 0.012; // space left at the side of the screen
@@ -80,7 +84,8 @@ export function pieceMenu(x, y, id, state, { tall, place, look }) {
     if (id === 'face') {
       toggle(menu, 'Cut out the background', 'cut');
       toggle(menu, 'Mirror', 'flip');
-    } else toggle(menu, 'See-through background', 'cut');
+    } else if (id === 'chat' || state.chat.page) toggle(menu, 'See-through background', 'cut');
+    else toggle(menu, 'Moving emotes', 'moving');
     rule(menu);
     item(menu, 'Put it back where it started', () => ro.call('resetPlace', id));
     item(menu, id === 'face' ? 'Hide the reactor' : 'Hide the chat', () => look(id, { on: false }));

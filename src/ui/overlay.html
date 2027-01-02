@@ -141,18 +141,25 @@
         <b>Chat</b><i data-c="nw"></i><i data-c="ne"></i><i data-c="sw"></i><i data-c="se"></i>
       </div>
     </div>
+    <div class="p livechat" id="live">
+      <div class="lines"></div>
+      <img class="photo" alt="" hidden />
+      <div class="fr">
+        <b>Chat</b><i data-c="nw"></i><i data-c="ne"></i><i data-c="sw"></i><i data-c="se"></i>
+      </div>
+    </div>
     <div id="bar" role="toolbar" aria-label="Overlay controls">
       <button class="btn lg primary" id="bsync">
         <svg class="i" viewBox="0 0 24 24">
           <path d="M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5" /></svg
         >Sync now</button
       ><span class="badge" id="msg"></span>
-      <hr />
-      <button class="btn lg ghost" data-on="face">
+      <hr id="bsynchr" />
+      <button class="btn lg ghost" id="bface">
         <svg class="i l" viewBox="0 0 24 24">
           <path d="M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21c1-4 4-6 8-6s7 2 8 6" /></svg
         >Reactor</button
-      ><button class="btn lg ghost" data-on="chat">
+      ><button class="btn lg ghost" id="bchat">
         <svg class="i l" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z" /></svg>Chat
       </button>
       <hr />

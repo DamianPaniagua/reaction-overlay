@@ -1,32 +1,34 @@
-// The page on top of Plex: captures the reaction and draws the reactor and the chat.
+// The page on top of the movie: captures the reaction and draws the reactor and the chat.
 import { live, video, stats, pace, encode } from './live.js';
 import { Panel, PLAIN, PERSON, CHAT } from './panel.js';
 import { Cutout } from './cutout.js';
+import { LivePanel } from './live-panel.js';
 import { showToFinder } from './box-link.js';
 import { configure, onReaction } from './sync-link.js';
 import { drawBar, dragging, setupArranging, showEditing } from './arrange.js';
 
 const face = new Panel('face', redraw);
 const chat = new Panel('chat', redraw);
-const panels = [face, chat];
+const liveChat = new LivePanel();
+const panels = [face, chat, liveChat];
 const layout = () => panels.forEach(p => p.layout());
 
 const cutout = new Cutout((frame, mask, crop) => {
   const { on, cut } = live.state.cfg.look.face;
-  if (on && cut && live.stream) face.draw(frame, PERSON, mask, crop);
+  if (on && cut && live.stream && live.state.parts.face) face.draw(frame, PERSON, mask, crop);
 });
 
 /* ---- drawing ---- */
 const visible = () => live.state && live.stream && !live.state.hidden;
 function drawFace() {
   const { look, crop } = live.state.cfg;
-  if (!look.face.on) return;
+  if (!look.face.on || !live.state.parts.face) return;
   if (look.face.cut && cutout.ready) cutout.cut(video, crop.face);
   else face.draw(video, PLAIN);
 }
 function drawChat() {
   const { on, cut } = live.state.cfg.look.chat;
-  if (on) chat.draw(video, cut ? CHAT : PLAIN);
+  if (on && live.state.parts.chat) chat.draw(video, cut ? CHAT : PLAIN);
 }
 
 // Each new picture from the reaction.
@@ -138,6 +140,8 @@ ro.on('want', ({ view }) => {
   redraw();
 });
 ro.on('preview', level => (live.preview = level));
+ro.on('chat', change => liveChat.chat.change(change));
+ro.on('chatPicture', data => liveChat.chat.show(data));
 ro.on('stop', stop);
 
 const toast = document.querySelector('#toast');

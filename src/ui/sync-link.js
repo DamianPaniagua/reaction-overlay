@@ -129,6 +129,15 @@ function stopPlex() {
   }
   plexStream = null;
 }
+// Something without Plex is being watched now. First let go of what the sync holds or slowed down.
+function rest() {
+  stopPlex();
+  const old = worker;
+  if (!old) return;
+  worker = null;
+  old.postMessage({ cfg: { ...JSON.parse(sentConfig || '{}'), auto: false } });
+  setTimeout(() => old.terminate(), 300);
+}
 // Called by the main program once it has found the Plex window.
 window.startPlex = async () => {
   stopPlex();
@@ -164,6 +173,7 @@ ro.on('filmState', s => {
 });
 ro.on('play', play => worker?.postMessage({ play }));
 ro.on('sync', m => {
+  if (m.off) return rest();
   if (m.now) {
     start();
     configure();

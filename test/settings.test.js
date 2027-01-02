@@ -52,24 +52,24 @@ test('reads the file version 1.0.0 wrote', () => {
 test('each setup keeps its own layout', () => {
   const { s } = open();
   const [first, x] = [s.cfg.setup, s.cfg.place.face.x];
-  assert.deepEqual(s.newSetup('  Second   one '), {});
-  assert.ok(s.newSetup('Second one').error);
-  assert.ok(s.newSetup('   ').error);
+  assert.deepEqual(s.newSetup({ reactor: '  Second   one ' }), {});
+  assert.ok(s.newSetup({ reactor: 'Second one' }).error);
+  assert.ok(s.newSetup({ reactor: '   ' }).error);
   s.patch({ place: { face: { x: 0.5 } } });
   s.useSetup(first);
   assert.equal(s.cfg.place.face.x, x);
   s.useSetup('Second one');
   assert.equal(s.cfg.place.face.x, 0.5);
-  s.renameSetup('Third');
-  s.dropSetup();
+  s.renameSetup({ reactor: 'Third' });
+  s.dropSetup('Third'); // not the one in use
+  assert.ok(s.setups.has('Third'));
+  s.useSetup(first);
+  s.dropSetup('Third');
   assert.deepEqual([...s.setups.keys()], [first]);
-  assert.equal(s.cfg.place.face.x, x);
-  s.dropSetup(); // the last one stays
-  assert.equal(s.setups.size, 1);
 });
 test('a streamer can have any name', () => {
   const { s } = open();
-  assert.deepEqual(s.newSetup('constructor'), {});
+  assert.deepEqual(s.newSetup({ reactor: 'constructor' }), {});
   assert.equal(s.cfg.setup, 'constructor');
 });
 test('one piece can go back to where it started', () => {

@@ -72,6 +72,10 @@ function createPlayer() {
   state.player = player;
 }
 
+function close() {
+  if (alive(state.player)) state.player.close();
+}
+
 function open(raw, settings) {
   let url = String(raw || '').trim();
   if (!url) return { error: 'Paste a link first.' };
@@ -190,4 +194,4 @@ async function follow({ c, a }) {
   if (now) tellPlay(now);
 }
 
-module.exports = { init, open, use, drive, toggle, volume, follow };
+module.exports = { init, open, close, use, drive, toggle, volume, follow };

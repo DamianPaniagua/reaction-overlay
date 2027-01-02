@@ -105,7 +105,7 @@ export class Panel {
       top: place.y * innerHeight + 'px',
       width: width + 'px',
       height: height + 'px',
-      display: look.on && live.stream ? 'block' : 'none',
+      display: look.on && live.stream && live.state.parts[this.id] ? 'block' : 'none',
     });
     this.el.classList.toggle('flip', Boolean(look.flip));
     this.el.querySelector('.fr').classList.toggle('in', place.y * innerHeight < 34);

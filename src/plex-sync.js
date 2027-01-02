@@ -6,6 +6,7 @@ const { Film } = require('./film');
 const { Plex } = require('./plex');
 const { state, events, send, toast, push } = require('./state');
 const capture = require('./capture');
+const { preset } = require('./presets');
 
 const plex = new Plex();
 let film;
@@ -56,14 +57,24 @@ function stop() {
 }
 
 /* ---- syncing ---- */
+const inUse = () => preset(settings.cfg.preset).plex;
 function start() {
-  if (state.syncOn) return;
+  if (state.syncOn || !inUse()) return;
   state.syncOn = true;
   plex.start();
   if (plex.v.path) film.open(plex.v);
   capture.watchPlex();
 }
+// Something without Plex is being watched now.
+function rest() {
+  if (!state.syncOn) return;
+  state.syncOn = false;
+  state.syncMsg = { phase: 'off', text: '' };
+  send(state.overlay, 'sync', { off: true });
+  capture.watchPlex(); // stops looking for it
+}
 function syncNow() {
+  if (!inUse()) return toast('There is nothing to sync in this preset');
   if (!state.source) return toast('Pick the reaction first');
   note('sync now pressed');
   start();
@@ -92,6 +103,7 @@ function pictures({ kind, from, to }) {
 
 // Shift Plex a touch against the reaction, and remember it.
 function fineTune(d) {
+  if (!inUse()) return toast('That works only with the built-in player');
   if (!state.source || !Number.isFinite(d)) return;
   const trim = Math.max(-5, Math.min(5, Math.round((settings.cfg.sync.trim + d) * 100) / 100));
   settings.patch({ sync: { trim } });
@@ -163,6 +175,7 @@ module.exports = {
   film: () => film,
   init,
   start,
+  rest,
   stop,
   syncNow,
   say,

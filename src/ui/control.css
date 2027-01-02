@@ -118,7 +118,11 @@ h1 {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+header .seg {
+  grid-column: 2;
+}
 nav {
+  grid-column: 3;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -529,9 +533,6 @@ output {
 #controls h2 {
   margin-bottom: 1px;
 }
-#record.on {
-  color: var(--red-text);
-}
 #recfolder {
   overflow-wrap: anywhere;
 }
@@ -574,6 +575,7 @@ footer span {
   inset: 54px 0 0;
   z-index: 20;
   overflow: auto;
+  scrollbar-width: thin;
   background: var(--bg);
 }
 #pick .sheet {
@@ -581,7 +583,7 @@ footer span {
   margin: 0 auto;
   padding: clamp(12px, 5vh, 52px) 0 36px;
 }
-.start :is(#work, #docks, footer, header .seg, #srcname) {
+.start :is(#work, #docks, footer, header .seg, #srcname, #setupbtn) {
   visibility: hidden;
 }
 .start #pick .dh h2 {
@@ -611,6 +613,7 @@ body:not(.start) #pick .sheet {
   box-shadow: var(--shadow-modal);
   max-height: calc(100vh - 60px);
   overflow: auto;
+  scrollbar-width: thin;
 }
 body:not(.start) #pick :is(.lead, .notice) {
   display: none;
@@ -720,10 +723,6 @@ h3 {
   border-top: 1px solid var(--line);
   display: grid;
   gap: 8px;
-}
-#linkform label {
-  font-size: 14px;
-  font-weight: 600;
 }
 .field {
   display: flex;
@@ -971,4 +970,212 @@ dialog::backdrop {
   #docks {
     height: 270px;
   }
+}
+
+/* ---- only what this way of watching needs ---- */
+.no-reaction :is(#p-cut, header .seg, #audio, #f-eng, .src[data-p='face']),
+.no-plex :is(#sync, #snow, #mixp, #f-plex, .src[data-p='film'], #p-screen [data-sync]) {
+  display: none;
+}
+body:not(.no-plex) #screenhint {
+  display: none;
+}
+.no-reaction #work {
+  grid-template-columns: minmax(0, 1fr);
+}
+.no-plex #docks {
+  grid-template-columns: minmax(200px, 1fr) minmax(220px, 1.3fr) minmax(190px, 1fr) minmax(180px, 0.9fr);
+}
+.no-reaction #docks {
+  grid-template-columns: minmax(200px, 0.8fr) minmax(400px, 2fr) minmax(180px, 0.7fr);
+}
+.no-reaction #look [data-for='live'] {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 32px;
+  align-content: start;
+}
+.no-reaction #look .wide {
+  grid-column: 1/-1;
+}
+
+/* ---- live chat ---- */
+#look .badge {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#look .btn {
+  flex: none;
+}
+#lmore {
+  margin-top: 4px;
+}
+#livewait {
+  display: none;
+  position: absolute;
+  inset: 0;
+  place-items: center;
+  padding: 12px;
+  color: #a1a1a6;
+  font-size: 12px;
+  font-style: normal;
+  text-align: center;
+}
+.lines:empty ~ .photo[hidden] ~ #livewait {
+  display: grid;
+}
+
+/* ---- recording ---- */
+#recrow {
+  position: relative;
+  flex: 1;
+  display: flex;
+  gap: 6px;
+  max-height: 53px;
+}
+#recrow .btn {
+  height: auto;
+}
+#recrow #recpause {
+  flex: none;
+  width: 38px;
+  padding: 0;
+}
+#recrow.on #record {
+  color: var(--red-text);
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+}
+#level {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 3px;
+  height: 2px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, #30d158 calc(var(--loud, 0) * 100%), var(--track) 0);
+}
+#recrow:not(.on) #level {
+  display: none;
+}
+#recrow.silent #level {
+  background: #ff9f0a;
+}
+.buttons {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+#reclist {
+  margin-bottom: 12px;
+}
+#reclist .line span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---- what are you watching ---- */
+.dh #back {
+  margin-right: 4px;
+}
+#back[hidden] + h2 {
+  margin-left: 0;
+}
+#pick .dh h2 {
+  flex: 1;
+}
+[data-step='home'] h3 {
+  margin: 26px 0 10px;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+}
+#templates {
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+}
+#presets {
+  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+}
+#presets .card {
+  flex-direction: row;
+  align-items: center;
+  background: var(--surface);
+}
+#presets .sketch {
+  flex: none;
+  width: 156px;
+  align-self: stretch;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+  overflow: hidden;
+}
+.card:hover {
+  box-shadow: 0 0 0 2px var(--accent-blue);
+}
+.card span {
+  padding: 11px 14px 13px;
+}
+.card b {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.card small {
+  display: block;
+  margin-top: 2px;
+  color: var(--label-3);
+  font-size: 12px;
+  text-wrap: pretty;
+}
+body:not(.start) :is(.card, #presets .card) {
+  background: var(--fill);
+}
+.sketch {
+  display: block;
+  width: 100%;
+  background: #000;
+}
+.sketch .film {
+  fill: #2c2c2e;
+}
+.sketch .face {
+  fill: #0a84ff;
+}
+.sketch .name {
+  fill: #64d2ff;
+}
+.sketch .name.b {
+  fill: #ffb340;
+}
+.sketch .words {
+  fill: #d1d1d6;
+}
+.ask {
+  display: grid;
+  gap: 8px;
+  margin-top: 20px;
+}
+.ask label {
+  font-size: 14px;
+  font-weight: 600;
+}
+#screenform {
+  max-width: 560px;
+}
+#screenform .err {
+  margin-top: 12px;
+}
+#start {
+  margin-top: 20px;
 }

@@ -7,7 +7,8 @@ const state = {
   control: null, // the app window
   overlay: null, // the see-through window over Plex
   player: null, // the built-in browser window, when a link is open
-  source: null, // { kind: 'player' } or { kind: 'window', id, name }
+  // { kind: 'player' }, { kind: 'window', id, name }, or { kind: 'screen' } when only the chat is ours
+  source: null,
   play: null, // last known playback status of the built-in player
   editing: false,
   hidden: false,
@@ -19,7 +20,9 @@ const state = {
   syncStats: null,
   plexSeen: false,
   boxes: { looking: false, text: '', undo: false }, // finding the boxes
-  recording: null, // { phase: 'starting', 'on' or 'finishing', since }
+  chat: { phase: 'off', text: '' }, // the live chat
+  view: 'side', // what the app window shows
+  recording: null, // { phase: 'starting', 'on' or 'finishing', since, before, paused }
   lastRecording: null, // the file
   newVersion: null, // a version that is newer than this one
 };

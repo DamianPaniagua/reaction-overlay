@@ -2,6 +2,7 @@
 // The icon by the clock, with the quick controls.
 const { app, Menu, Tray, nativeImage } = require('electron');
 const { state } = require('./state');
+const { preset } = require('./presets');
 
 let tray = null;
 let drawn = '';
@@ -21,11 +22,14 @@ function drawTray({ settings, shortcuts, actions }) {
   if (!tray) return;
   const setups = [...settings.setups.keys()];
   const now = settings.cfg.setup;
+  const { plex } = preset(settings.cfg.preset);
   const sum = JSON.stringify([
     state.hidden,
     state.editing,
     state.recording?.phase,
     !!state.source,
+    state.recording?.paused,
+    plex,
     now,
     setups,
     shortcuts.list(),
@@ -37,7 +41,7 @@ function drawTray({ settings, shortcuts, actions }) {
     Menu.buildFromTemplate([
       { label: 'Open Reaction Overlay', click: actions.openApp },
       { type: 'separator' },
-      { label: 'Sync now', ...shown('sync'), enabled: !!state.source, click: actions.syncNow },
+      { label: 'Sync now', ...shown('sync'), enabled: !!state.source && plex, click: actions.syncNow },
       {
         label: state.hidden ? 'Show the overlay' : 'Hide the overlay',
         ...shown('hide'),
@@ -56,7 +60,13 @@ function drawTray({ settings, shortcuts, actions }) {
         click: actions.record,
       },
       {
-        label: 'Setup',
+        label: state.recording?.paused ? 'Resume recording' : 'Pause recording',
+        ...shown('pause'),
+        enabled: state.recording?.phase === 'on',
+        click: actions.pauseRecording,
+      },
+      {
+        label: 'Template',
         submenu: setups.map(name => ({
           label: name.replace(/&/g, '&&'),
           type: 'radio',

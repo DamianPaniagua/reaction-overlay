@@ -1,6 +1,6 @@
 'use strict';
 // Starts the app and connects its parts. Each part is a file of its own next to this one.
-const { app, screen, protocol, powerMonitor, globalShortcut, Menu } = require('electron');
+const { app, net, screen, protocol, powerMonitor, globalShortcut, Menu } = require('electron');
 const plexConf = require('./plex-conf');
 
 // The uninstaller starts the app this way. Nothing else may run then.
@@ -20,6 +20,9 @@ const player = require('./player');
 const boxes = require('./find-boxes');
 const sync = require('./plex-sync');
 const recording = require('./recording');
+const chat = require('./chat');
+const watching = require('./watching');
+const { mayLoad } = require('./emotes');
 const { makeTray, drawTray } = require('./tray');
 const { listen, publicState } = require('./messages');
 const { watchUpdates } = require('./updates');
@@ -79,6 +82,7 @@ function setHidden(on) {
 // Move the reaction by hand. A window from another app cannot be moved, so there Plex moves the other way.
 async function nudge(seconds) {
   const small = Math.abs(seconds) < 1;
+  if (state.source?.kind === 'screen') return toast('That works only with a reaction');
   if (small && state.source?.kind !== 'player') return sync.fineTune(-seconds);
   if (!(await player.drive('seek', seconds))) return;
   if (small) send(state.overlay, 'sync', { nudge: seconds });
@@ -87,19 +91,15 @@ async function nudge(seconds) {
   toast(`Reaction ${seconds > 0 ? 'ahead' : 'back'} ${Math.abs(seconds)}s   (total ${total})`);
 }
 const louder = by => player.volume((state.play ? state.play.vol : 1) + by);
-function useSetup(name) {
-  if (!settings.useSetup(name)) return;
-  boxes.moved();
-  toast(name);
-}
 const actions = {
   openApp: windows.openApp,
   syncNow: sync.syncNow,
   setHidden,
   setEditing,
   nudge,
-  useSetup,
+  useSetup: watching.useTemplate,
   record: recording.toggle,
+  pauseRecording: recording.pause,
 };
 
 const SHORTCUTS = [
@@ -107,6 +107,7 @@ const SHORTCUTS = [
   { id: 'edit', key: 'Control+Alt+E', run: () => setEditing(!state.editing) },
   { id: 'hide', key: 'Control+Alt+H', run: () => setHidden(!state.hidden) },
   { id: 'record', key: 'Control+Alt+R', run: recording.toggle },
+  { id: 'pause', key: 'Control+Alt+Shift+R', run: recording.pause },
   { id: 'play', key: 'Control+Alt+P', run: player.toggle },
   { id: 'later', key: 'Control+Alt+Left', run: () => nudge(-0.25) },
   { id: 'sooner', key: 'Control+Alt+Right', run: () => nudge(0.25) },
@@ -121,6 +122,8 @@ const SHORTCUTS = [
 async function servePage(request) {
   const missing = () => new Response('not found', { status: 404 });
   const url = new URL(request.url);
+  if (url.host === 'ui' && url.pathname === '/emote')
+    return (await emote(url.searchParams.get('u')).catch(() => null)) || missing();
   const file = path.normalize(path.join(UI, decodeURIComponent(url.pathname)));
   if (url.host !== 'ui' || !file.startsWith(UI + path.sep)) return missing();
   try {
@@ -139,6 +142,21 @@ async function servePage(request) {
   }
 }
 
+// The one thing from the web on our pages: pictures of emotes, from the services in emotes.js.
+async function emote(address) {
+  if (!mayLoad(address)) return null;
+  const answer = await net.fetch(address);
+  const type = answer.headers.get('content-type') || '';
+  if (!answer.ok || !type.startsWith('image/')) return null;
+  return new Response(answer.body, {
+    headers: {
+      'content-type': type,
+      'cache-control': 'max-age=86400',
+      'cross-origin-resource-policy': 'same-origin',
+    },
+  });
+}
+
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   protocol.handle('app', servePage);
@@ -146,7 +164,7 @@ app.whenReady().then(() => {
   settings = new Settings(path.join(app.getPath('userData'), 'settings.json'));
   const undamaged = settings.load();
   shortcuts = new Shortcuts(SHORTCUTS, settings);
-  for (const part of [windows, capture, player, boxes, sync, recording]) part.init(settings);
+  for (const part of [windows, capture, player, boxes, sync, recording, chat, watching]) part.init(settings);
   listen({ settings, shortcuts, actions });
   events.on('change', () => {
     const s = publicState();
@@ -201,6 +219,8 @@ module.exports = {
   sync,
   player,
   recording,
+  chat,
+  watching,
   actions,
   settings: () => settings,
   shortcuts: () => shortcuts,
